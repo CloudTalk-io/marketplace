@@ -45,7 +45,7 @@
         { "path": "backgroundSound.crossfadeLoop", "type": "bool", "notes": "Optional; loops the ambient bed seamlessly." },
         { "path": "speed", "type": "float", "range": [0.7, 1.2], "notes": "Speaking speed of the agent's voice; 1.0 is natural pace. Unset means 1.0." },
         { "path": "mergeWithDefaultIgnoreTerms", "type": "bool", "notes": "Adds the curated default acknowledgement terms for each language in interruptionIgnoreTermLanguages to interruptionIgnoreTerms. Unset means off." },
-        { "path": "noisyEnvironmentDetection", "type": "bool", "notes": "When the line is noisy, the agent says noisyEnvironmentMessage once, word for word. An ElevenLabs Enterprise feature, which the platform has. Unset means off." },
+        { "path": "noisyEnvironmentDetection", "type": "bool", "notes": "When the line is noisy, the agent says noisyEnvironmentMessage word for word. An ElevenLabs Enterprise feature, which the platform has. Unset means off." },
         { "path": "noisyEnvironmentMessage", "type": "string", "notes": "REQUIRED (non-blank) when noisyEnvironmentDetection is true. Spoken verbatim, so write it in the agent's primary language." },
         { "path": "noisyEnvironmentMessageTranslations", "type": "object", "notes": "Language code -> non-blank message, one per secondary language; every key must be in secondaryLanguages. A language without one hears the primary-language message." }
       ]
