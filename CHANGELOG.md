@@ -5,6 +5,24 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.5 — 2026-12-03
+
+- **`voice-agent-builder` sets the speaking speed.** `elevenLabsSettings.speed` (`0.7` to `1.2`, unset plays
+  the natural `1.0`) is now the user's choice rather than a platform setting. The guidance leaves it unset
+  unless the user asks for a different pace, and says when a slower or faster pace suits the callers.
+- **`voice-agent-builder` merges the default ignore-terms.** `mergeWithDefaultIgnoreTerms: true` adds the
+  curated default acknowledgements for every language in `interruptionIgnoreTermLanguages`, so
+  `interruptionIgnoreTerms` needs only the business's own words.
+- **`voice-agent-builder` handles noisy lines.** With `noisyEnvironmentDetection` on, the agent says
+  `noisyEnvironmentMessage` word for word when it detects a noisy line, such as asking the caller to move
+  somewhere quieter. The message is required while detection is on and is written in the agent's
+  language, with one entry in `noisyEnvironmentMessageTranslations` per secondary language. It is an
+  ElevenLabs Enterprise feature, which CloudTalk's voice workspace has.
+- **The validator refuses what the save refuses** for the new settings: a speed outside `0.7` to `1.2`,
+  detection switched on without a message, and a translation for a language that is not one of the
+  agent's secondary languages. It also checks each new setting's type. An agent without them validates
+  as before.
+
 ## 0.3.4 — 2026-11-24
 
 - **`voice-agent-builder` transfers to external numbers.** A transfer rule may now dial a phone number
