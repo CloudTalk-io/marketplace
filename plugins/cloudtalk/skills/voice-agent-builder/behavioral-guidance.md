@@ -11,7 +11,7 @@
 **The platform mediates everything.** The config is consumed by **the platform**, which builds the
 speech-provider payloads for you. ElevenLabs/Deepgram guidance here applies **only through the fields
 the v2 schema exposes**; the knobs the platform pins or manages on your behalf (ElevenLabs `style`,
-`speed`, TTS model, RAG `usage_mode`/chunk counts, turn timeouts, ASR provider) are **not**
+TTS model, RAG `usage_mode`/chunk counts, turn timeouts, ASR provider) are **not**
 user-actionable — they are not settings you own, and changing anything in the speech provider's own
 console has no effect on your agent, so never point anyone there. Where the schema leaves an
 `elevenLabsSettings` field unset the provider's own default applies, **and those defaults drift** — so
@@ -432,6 +432,9 @@ where an omitted knob simply lets the provider's own default apply.
 | `elevenLabsSettings.interruptionIgnoreTerms` | Short caller acknowledgements/backchannel (in the caller's language) that shouldn't cut the agent off mid-sentence. Use when the agent gives longer explanations and callers tend to interject brief affirmations. |
 | `elevenLabsSettings.interruptionIgnoreTermLanguages` | The languages the ignore-terms are matched in — set alongside `interruptionIgnoreTerms`, especially on multilingual agents. |
 | `elevenLabsSettings.backgroundSound` | Ambient bed under the agent (`preset` required when present; `volume` 0–1; `crossfadeLoop`). Use only when a subtle environment adds realism; keep `volume` low (~0.1–0.3) so it never masks speech. Omit for a clean line. |
+| `elevenLabsSettings.speed` | The user's choice, `0.7`–`1.2`; unset plays `1.0`, the natural pace. Leave it unset unless the user asks for a different pace. Around `0.9` suits callers who need time to follow (older callers, dense details such as numbers and addresses); around `1.1` suits short, routine exchanges. Toward either end the voice sounds less natural. |
+| `elevenLabsSettings.mergeWithDefaultIgnoreTerms` | `true` adds the curated default acknowledgements for every language in `interruptionIgnoreTermLanguages`, so `interruptionIgnoreTerms` needs only the business's own words. Set the languages too, or there is nothing to merge. |
+| `elevenLabsSettings.noisyEnvironmentDetection` | When it detects a noisy line, the agent says `noisyEnvironmentMessage` **word for word**: no LLM rephrases it and nothing translates it. So write the message in the agent's primary language and add one entry to `noisyEnvironmentMessageTranslations` per secondary language; a language without one hears the primary-language message. Keep it short and actionable (move somewhere quieter, or call back). Leave detection off for calls placed from noisy sites on purpose, such as a workshop or a vehicle. It is an ElevenLabs Enterprise feature; the platform's voice workspace has it. |
 
 ### 7b. Model, provider & latency
 
@@ -589,7 +592,9 @@ a one-key object silently drops every other setting the agent had. Values: §7a-
 | Turn-taking is wrong — the agent cuts callers off, or waits too long before replying | `turnEagerness`, `turnModel`, `speculativeTurn` |
 | The line is noisy — TV, bystanders, a household in the background | `vad` |
 | The transcription mangles brand, product, or person names | `asrKeywords` (mirror the canonical-name list in the prompt, §7c) |
-| Callers interject short acknowledgements that cut the agent off mid-sentence | `interruptionIgnoreTerms` **with** `interruptionIgnoreTermLanguages` |
+| Callers interject short acknowledgements that cut the agent off mid-sentence | `interruptionIgnoreTerms` **with** `interruptionIgnoreTermLanguages`; `mergeWithDefaultIgnoreTerms` adds the common ones for those languages |
+| The user wants the agent to speak slower or faster | `speed` |
+| Callers often ring from noisy places and should be asked to move somewhere quieter | `noisyEnvironmentDetection` **with** `noisyEnvironmentMessage` (and a translation per secondary language) |
 | A subtle ambience adds realism | `backgroundSound`: `preset` (required whenever the object is present) + `volume` `0`–`1` kept low + `crossfadeLoop` |
 
 **Off-limits:** streaming-latency level **4**. It disables the TTS text normalizer, so numbers, dates,

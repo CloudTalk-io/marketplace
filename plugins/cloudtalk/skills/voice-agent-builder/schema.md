@@ -745,8 +745,8 @@ Optional object exposing ElevenLabs `conversation_config` knobs. Meaningful only
 `provider` is `elevenlabs` (ignored on Deepgram). Every knob is **omit-to-let-provider-default**: leave a
 field unset to accept ElevenLabs' own default, and set one **only to solve a specific problem** —
 turn-taking that cuts callers off or lags, background noise/voices, mis-heard brand names, backchannel
-that interrupts, or ambience. **When to reach for each, and what values to pick:** behavioral §7a-bis
-(values) and §9 (when).
+that interrupts, ambience, a speaking pace that suits the callers, or a noisy line. **When to reach
+for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when).
 
 ```jsonc
 "elevenLabsSettings": {
@@ -761,12 +761,21 @@ that interrupts, or ambience. **When to reach for each, and what values to pick:
     "preset": "office",                           // REQUIRED when backgroundSound is present (one of 9 presets)
     "volume": 0.3,                                // optional, 0–1
     "crossfadeLoop": true                         // optional, seamlessly loop the bed
+  },
+  "speed": 0.9,                                   // speaking speed, 0.7–1.2 (1.0 = natural pace)
+  "mergeWithDefaultIgnoreTerms": true,            // add the curated default ignore-terms for the listed languages
+  "noisyEnvironmentDetection": true,              // say noisyEnvironmentMessage when the line is noisy
+  "noisyEnvironmentMessage": "...",               // REQUIRED when detection is on; spoken word for word, in the agent's language
+  "noisyEnvironmentMessageTranslations": {        // one per secondary language, keyed by its code
+    "es": "..."
   }
 }
 ```
 
-- The API enforces the `turnEagerness` / `turnModel` enums **and** `backgroundSound.preset`
-  (required-when-present, the 9-value enum) and `backgroundSound.volume` (range `[0,1]`); the remaining
+- The API enforces the `turnEagerness` / `turnModel` enums, `backgroundSound.preset`
+  (required-when-present, the 9-value enum), `backgroundSound.volume` (range `[0,1]`), `speed` (range
+  `[0.7,1.2]`), `noisyEnvironmentMessage` (required when `noisyEnvironmentDetection` is true) and the
+  `noisyEnvironmentMessageTranslations` keys (secondary languages only); the remaining
   sub-fields' types are unchecked server-side, so `validate_config.py` holds the line — each field above
   must have exactly the shape shown. `vad` is a flag, not an object: the nested `background_voice_detection`
   form is built server-side and is never accepted as input, and a wrong type is refused with a `422`. An
@@ -780,6 +789,19 @@ that interrupts, or ambience. **When to reach for each, and what values to pick:
   present**; one of `office`, `office2`, `restaurant`, `city`, `typing`, `elevator`, `elevator2`,
   `elevator3`, `elevator4`), `volume` (optional, `0`–`1`), `crossfadeLoop` (optional bool). Omit the
   whole object to play no bed.
+- **`speed`** — the speaking speed of the agent's voice, a number from `0.7` to `1.2` inclusive
+  (`out-of-range` outside it); `1.0` is natural pace and is what an unset `speed` plays.
+- **`mergeWithDefaultIgnoreTerms`** — bool, unset means off. When true, the curated default ignore-terms
+  for each language in `interruptionIgnoreTermLanguages` are added to `interruptionIgnoreTerms`, so the
+  agent needs only the terms the defaults miss.
+- **`noisyEnvironmentDetection`** — bool, unset means off. When it detects a noisy line, the agent
+  says **`noisyEnvironmentMessage`** word for word, so that message is **required (non-blank)
+  whenever detection is true** (`missing-required`) and is written in the agent's primary language.
+  **`noisyEnvironmentMessageTranslations`** maps each secondary language code to its own non-blank
+  message; every key must be one of `secondaryLanguages` (`translation-not-secondary-language`), and a
+  secondary language without one hears the primary-language message. Noisy-environment detection is an
+  ElevenLabs Enterprise feature; the platform's voice workspace has it, so it works on every ElevenLabs
+  agent.
 - **`turn_v3` is safe** through this API: the ASR provider is pinned server-side to the one `turn_v3`
   needs (`scribe_realtime`) on every ElevenLabs payload — it is never yours to set.
 - **Preserve-on-omit on PUT at the object level:** omit the whole object → stored settings kept; send
