@@ -147,9 +147,10 @@ BACKGROUND_SOUND_PRESETS = {                                   # schema.md §10
 BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §10 — preset required
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
-# schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str[]",
-# "object", or a set of allowed strings. Nothing downstream type-checks these, so a plausible-looking
-# wrong shape (an object where a flag belongs) would otherwise reach the API unremarked.
+# schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str", "str[]",
+# "object" (backgroundSound), "speed", "translations", or a set of allowed strings. Nothing downstream
+# type-checks most of these, so a plausible-looking wrong shape (an object where a flag belongs) would
+# otherwise reach the API unremarked.
 ELEVENLABS_SETTING_SHAPES = {
     "speculativeTurn": "bool",
     "turnEagerness": TURN_EAGERNESS,
@@ -159,7 +160,13 @@ ELEVENLABS_SETTING_SHAPES = {
     "interruptionIgnoreTerms": "str[]",
     "interruptionIgnoreTermLanguages": "str[]",
     "backgroundSound": "object",
+    "speed": "speed",
+    "mergeWithDefaultIgnoreTerms": "bool",
+    "noisyEnvironmentDetection": "bool",
+    "noisyEnvironmentMessage": "str",
+    "noisyEnvironmentMessageTranslations": "translations",
 }
+SPEED_RANGE = (0.7, 1.2)                                       # schema.md §10
 
 
 # `skills` is the container key for the whole skills section, so it has no fields.json topLevel row of
@@ -467,6 +474,21 @@ def check_background_sound(val, where, rep):
             rep.err("unknown-field", "%s.%s" % (where, k),
                     "Not a documented backgroundSound field — the /validate endpoint (and this validator) "
                     "reject unknown keys, including nested ones; the save silently drops them (schema §10).")
+
+
+def check_noisy_translations(val, where, secondary, rep):
+    """noisyEnvironmentMessageTranslations (schema §10): one non-blank message per secondary language."""
+    if not isinstance(val, dict):
+        rep.err("bad-type", where, "Expected an object of language code to message (schema §10).")
+        return
+    allowed = set(c for c in secondary if isinstance(c, str)) if isinstance(secondary, list) else set()
+    for code, text in val.items():
+        if code not in allowed:
+            rep.err("translation-not-secondary-language", "%s.%s" % (where, code),
+                    "%r is not a secondary language of the agent — translate the message only into the "
+                    "codes in secondaryLanguages (schema §10)." % code)
+        if not (isinstance(text, str) and text.strip()):
+            rep.err("bad-type", "%s.%s" % (where, code), "Expected a non-blank message (schema §10).")
 
 
 # ---------------------------------------------------------------------------
@@ -778,6 +800,20 @@ def validate(cfg, fields, rep):
                 rep.err("bad-type", where, "Expected a list of non-empty strings (schema §10).")
             elif shape == "object":
                 check_background_sound(val, where, rep)
+            elif shape == "speed":
+                if not is_num(val):
+                    rep.err("bad-type", where, "Expected a number from %s to %s (schema §10)." % SPEED_RANGE)
+                elif not (SPEED_RANGE[0] <= val <= SPEED_RANGE[1]):
+                    rep.err("out-of-range", where, "Must be from %s to %s (schema §10)." % SPEED_RANGE)
+            elif shape == "str" and not isinstance(val, str):
+                rep.err("bad-type", where, "Expected a string (schema §10).")
+            elif shape == "translations":
+                check_noisy_translations(val, where, cfg.get("secondaryLanguages"), rep)
+        message = els.get("noisyEnvironmentMessage")
+        if els.get("noisyEnvironmentDetection") is True and not (isinstance(message, str) and message.strip()):
+            rep.err("missing-required", "elevenLabsSettings.noisyEnvironmentMessage",
+                    "Required when noisyEnvironmentDetection is true; the agent speaks it word for word, so "
+                    "write it in the agent's language (schema §10).")
         terms = els.get("interruptionIgnoreTerms")
         if isinstance(terms, list) and terms and not els.get("interruptionIgnoreTermLanguages"):
             rep.warn("interruption-terms-no-languages", "elevenLabsSettings.interruptionIgnoreTermLanguages",

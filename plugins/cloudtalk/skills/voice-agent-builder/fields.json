@@ -31,7 +31,7 @@
     { "path": "dialTime", "authoring": "generate", "type": "int", "required": false, "notes": "5-120 s, or 0 = provider default. Preserve-on-omit on a full-document update. Anything above 90 saves but is REJECTED when the call is dispatched -- the call is never placed -- so keep it at 90 or below." },
     {
       "path": "elevenLabsSettings", "authoring": "generate", "type": "object", "required": false,
-      "notes": "ElevenLabs-only tuning (schema 10). Ignored on Deepgram agents. The API enforces the turnEagerness/turnModel enums AND backgroundSound.preset (required-when-present, 9-value enum) and backgroundSound.volume [0,1]; the remaining sub-field shapes are unchecked server-side, so they are validated in code. Unknown keys are rejected by /validate (nested included) but SILENTLY DROPPED by the save. Preserve-on-omit at the OBJECT level: omit it and the stored settings are kept; send it and it REPLACES them.",
+      "notes": "ElevenLabs-only tuning (schema 10). Ignored on Deepgram agents. The API enforces the turnEagerness/turnModel enums, backgroundSound.preset (required-when-present, 9-value enum), backgroundSound.volume [0,1], speed [0.7,1.2], noisyEnvironmentMessage (required when noisyEnvironmentDetection is true) and the noisyEnvironmentMessageTranslations keys (secondary languages only); the remaining sub-field shapes are unchecked server-side, so they are validated in code. Unknown keys are rejected by /validate (nested included) but SILENTLY DROPPED by the save. Preserve-on-omit at the OBJECT level: omit it and the stored settings are kept; send it and it REPLACES them.",
       "subFields": [
         { "path": "speculativeTurn", "type": "bool", "notes": "Start composing the reply before the caller finishes; cuts perceived latency." },
         { "path": "turnEagerness", "type": "string", "enum": ["patient", "normal", "eager"], "notes": "How readily the agent takes its turn. One of the two enums the API itself enforces." },
@@ -42,7 +42,12 @@
         { "path": "interruptionIgnoreTermLanguages", "type": "string[]", "notes": "Non-empty strings; the languages the ignore-terms are matched in." },
         { "path": "backgroundSound.preset", "type": "string", "enum": ["office", "office2", "restaurant", "city", "typing", "elevator", "elevator2", "elevator3", "elevator4"], "notes": "REQUIRED whenever the backgroundSound object is present. Omit the whole object to play no ambient bed." },
         { "path": "backgroundSound.volume", "type": "float", "range": [0.0, 1.0], "notes": "Optional." },
-        { "path": "backgroundSound.crossfadeLoop", "type": "bool", "notes": "Optional; loops the ambient bed seamlessly." }
+        { "path": "backgroundSound.crossfadeLoop", "type": "bool", "notes": "Optional; loops the ambient bed seamlessly." },
+        { "path": "speed", "type": "float", "range": [0.7, 1.2], "notes": "Speaking speed of the agent's voice; 1.0 is natural pace. Unset means 1.0." },
+        { "path": "mergeWithDefaultIgnoreTerms", "type": "bool", "notes": "Adds the curated default acknowledgement terms for each language in interruptionIgnoreTermLanguages to interruptionIgnoreTerms. Unset means off." },
+        { "path": "noisyEnvironmentDetection", "type": "bool", "notes": "When the line is noisy, the agent says noisyEnvironmentMessage once, word for word. An ElevenLabs Enterprise feature, which the platform has. Unset means off." },
+        { "path": "noisyEnvironmentMessage", "type": "string", "notes": "REQUIRED (non-blank) when noisyEnvironmentDetection is true. Spoken verbatim, so write it in the agent's primary language." },
+        { "path": "noisyEnvironmentMessageTranslations", "type": "object", "notes": "Language code -> non-blank message, one per secondary language; every key must be in secondaryLanguages. A language without one hears the primary-language message." }
       ]
     },
     { "path": "verbosity", "authoring": "generate", "type": "string", "required": false, "notes": "Response-length preset (schema 11): concise | standard | thorough. \"\"/omitted = unset, and an unset value self-heals to \"standard\" server-side. In connected mode the MCP write schema now carries this enum (the empty string included) and REJECTS anything else as invalid_args before the platform sees it; offline, the local validator is the gate. No enum key in this registry: the top-level enum check has no room for the legal empty string, so verbosity is validated in code." },

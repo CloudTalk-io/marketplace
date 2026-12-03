@@ -564,6 +564,48 @@ expect_warn("interruption terms without languages",
 expect_clean("interruption terms with languages",
              els(interruptionIgnoreTerms=["one moment"], interruptionIgnoreTermLanguages=["en"]))
 
+# 16e) Speaking speed, the default ignore-terms merge and noisy-environment detection, with the rules the
+# save enforces: speed 0.7-1.2, a message whenever detection is on, translations only for secondary languages.
+def multilingual_els(**settings):
+    return lambda c: c.update({"secondaryLanguages": ["es", "de"], "elevenLabsSettings": settings})
+
+expect_clean("speed at the lower bound", els(speed=0.7))
+expect_clean("speed at the upper bound", els(speed=1.2))
+expect_error("speed below 0.7", els(speed=0.69), "out-of-range")
+expect_error("speed above 1.2", els(speed=1.21), "out-of-range")
+expect_error("speed as a string", els(speed="fast"), "bad-type")
+expect_error("speed as a flag", els(speed=True), "bad-type")
+expect_clean("merge with the default ignore terms",
+             els(mergeWithDefaultIgnoreTerms=True, interruptionIgnoreTermLanguages=["en"]))
+expect_error("mergeWithDefaultIgnoreTerms as a string", els(mergeWithDefaultIgnoreTerms="yes"), "bad-type")
+expect_error("noisyEnvironmentDetection as a string", els(noisyEnvironmentDetection="on"), "bad-type")
+expect_error("noisy detection on without a message", els(noisyEnvironmentDetection=True), "missing-required")
+expect_error("noisy detection on with a blank message",
+             els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="  "), "missing-required")
+expect_clean("noisy detection off without a message", els(noisyEnvironmentDetection=False))
+expect_error("noisyEnvironmentMessage as a list", els(noisyEnvironmentMessage=["hello"]), "bad-type")
+expect_clean("noisy detection with its message",
+             els(noisyEnvironmentDetection=True,
+                 noisyEnvironmentMessage="I can hear other voices around you. Could you move somewhere quieter?"))
+expect_clean("noisy message translated into each secondary language",
+             multilingual_els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="Please move somewhere quieter.",
+                              noisyEnvironmentMessageTranslations={"es": "Busque un lugar más tranquilo.",
+                                                                   "de": "Bitte gehen Sie an einen ruhigeren Ort."}))
+expect_error("a translation for a language the agent does not speak",
+             multilingual_els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="Please move somewhere quieter.",
+                              noisyEnvironmentMessageTranslations={"fr": "Allez dans un endroit plus calme."}),
+             "translation-not-secondary-language")
+expect_error("a translation for the primary language",
+             multilingual_els(noisyEnvironmentMessageTranslations={"en": "Please move somewhere quieter."}),
+             "translation-not-secondary-language")
+expect_error("a translation on a single-language agent",
+             els(noisyEnvironmentMessageTranslations={"es": "Busque un lugar más tranquilo."}),
+             "translation-not-secondary-language")
+expect_error("noisyEnvironmentMessageTranslations as a list",
+             multilingual_els(noisyEnvironmentMessageTranslations=["es"]), "bad-type")
+expect_error("a blank translation",
+             multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "bad-type")
+
 # 16b) Same crash class on the transfer side: an unhashable destination must report, not TypeError.
 expect_error("destination as a list", transfer_rule(destination=["agent"]), "bad-type")
 expect_error("destination as an object", transfer_rule(destination={"type": "agent"}), "bad-type")
