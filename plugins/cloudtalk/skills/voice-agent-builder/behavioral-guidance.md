@@ -425,7 +425,7 @@ where an omitted knob simply lets the provider's own default apply.
 | `temperature` | **0.5 baseline.** Highly structured/deterministic flows may go lower (~0.1–0.3); up to **0.7** for a deliberately conversational agent. **Above 0.7 the validator warns:** phrasing drifts and instruction-following degrades, which shows up first on the steps that matter (transfers, data capture). |
 | `optimizeStreamingLatency` | **2 baseline** for realtime. **Never 4** — level 4 disables the TTS text normalizer (numbers/dates mispronounced; defeats §7c). |
 | `elevenLabsSettings.turnEagerness` | `normal` default. `patient` for **data-collection/forms** (numbers/emails/spelling) so the agent doesn't cut callers off; `eager` for **snappy Q&A** / short-turn support. |
-| `elevenLabsSettings.speculativeTurn` | Cuts perceived latency; costs extra LLM tokens (discarded when the caller keeps talking) and carries a **small risk on interruption-heavy calls**. Leave unset to accept the provider default. |
+| `elevenLabsSettings.speculativeTurn` | Cuts perceived latency by drafting the reply before the caller has finished (the draft is dropped when they keep talking); carries a **small risk on interruption-heavy calls**. Leave unset to accept the provider default. |
 | `elevenLabsSettings.asrKeywords` | Niche brand/product/person names the STT mishears. Short terms (~50 keyterms ≤20 chars). Pair with the canonical-name list in the prompt (§7c). |
 | `elevenLabsSettings.turnModel` | `turn_v3` is safe through the platform (the ASR model is pinned for you); it is also the provider's own default. |
 | `elevenLabsSettings.vad` | `vad.background_voice_detection` — filters background **voices** (TV, bystanders). Enable for consumer/home calls; leave unset for quiet office. |
@@ -435,8 +435,8 @@ where an omitted knob simply lets the provider's own default apply.
 
 ### 7b. Model, provider & latency
 
-How the platform would pick provider and model, and what a "trivial" agent costs you. **When** to depart
-from those picks — and what each departure costs — is §9.
+How the platform would pick provider and model, and what a "trivial" agent gives up. **When** to depart
+from those picks — and what each departure trades — is §9.
 
 - **Model floor** (`schema.md` §5): `llm` is the agent's stored model — filled at creation, never
   re-selected — so an omitted `llm` keeps whatever the agent (often a blank shell) got, and for a
@@ -445,8 +445,12 @@ from those picks — and what each departure costs — is §9.
   count sums enabled `skills.custom` entries and scenarios with `action == "toolCall"`** — either kind on
   its own counts toward "≥1 custom tool". Always emit `llm`; on any agent doing real work (transfers, data
   capture) set `"anthropic - claude-haiku-4-5"`. Small/nano-class models fail at
-  transfers/tools/name-capture. Don't downgrade for cost — `optimizedSettings` may list Qwen
-  afterwards; that is the cost-lean option, not a fix.
+  transfers/tools/name-capture. Don't move such an agent down to the lightweight model — `optimizedSettings`
+  may list Qwen afterwards; that is the platform's lighter default, not a fix.
+- **No price talk.** Model, provider and speech settings are weighed by latency and by how reliably the
+  agent handles transfers, tools and data capture, never by price. Never tell the user that a choice costs
+  more, saves money, uses more tokens or changes their bill, and never claim the opposite either: what an
+  account pays is not documented here. A pricing question goes to their CloudTalk contact.
 - **Provider fit:** language-based — plain langs → `elevenlabs`; Deepgram-exclusive codes → `deepgram`;
   a non-empty `secondaryLanguages` or a KB → `elevenlabs`. Always emit `provider`; choose `deepgram` on a plain
   language only for a single-language, no-KB agent where latency matters (E4). **Multilingual:** whenever
@@ -533,9 +537,9 @@ and usually the right one.
 - **Safe values:** canonical model IDs only (`schema.md` §4.2), and the model **must be offered by the
   agent's `provider`** — a mismatch is refused at save (`422`), so decide the provider first (§7b).
   `anthropic - claude-haiku-4-5` is the general-purpose choice for a small-but-important agent.
-- **Consequences:** more cost per minute and more latency per turn than the lightweight pick, bought in
-  exchange for instruction-following that holds under pressure. The trade only runs one way — **don't
-  choose downward** to save money on an agent that transfers calls or captures data.
+- **Consequences:** more latency per turn than the lightweight pick, bought in exchange for
+  instruction-following that holds under pressure. The trade only runs one way — **don't choose downward**
+  on an agent that transfers calls or captures data. Price is not part of this trade (§7b).
 
 ### `provider` — dictated by language, not preference
 

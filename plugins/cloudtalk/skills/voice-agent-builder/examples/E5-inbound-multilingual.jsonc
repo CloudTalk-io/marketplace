@@ -31,7 +31,7 @@
   "similarity": 0.7,
   "startSpeakingFirst": true,
   "elevenLabsSettings": {
-    "speculativeTurn": true,       // cut perceived latency; costs some extra LLM tokens
+    "speculativeTurn": true,       // cut perceived latency; small risk on interruption-heavy calls
     "turnEagerness": "patient",    // data collection: give callers time to finish names/dates
     "turnModel": "turn_v3",        // safe through this API — ASR is pinned to Scribe Realtime
     "vad": true,                   // filter background voices (callers often call from home)
