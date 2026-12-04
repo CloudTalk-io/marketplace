@@ -5,6 +5,15 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.5 — 2026-12-04
+
+- **`voice-agent-builder` no longer talks about price.** The guidance weighed a stronger model, the
+  lightweight one and a speculative turn by what they cost, and that cost is CloudTalk's provider bill,
+  not what an account pays, so the skill could tell a user that a better model would cost them more. Model,
+  provider and speech settings are now weighed by latency and by how reliably the agent handles transfers,
+  tools and data capture, and the skill never tells the user that a choice costs more, saves money or
+  changes their bill: a pricing question goes to their CloudTalk contact.
+
 ## 0.3.4 — 2026-11-24
 
 - **`voice-agent-builder` transfers to external numbers.** A transfer rule may now dial a phone number

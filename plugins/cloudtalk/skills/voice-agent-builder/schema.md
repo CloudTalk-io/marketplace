@@ -313,7 +313,7 @@ The platform's tree classifies an agent **complex** if any of: has KB, has secon
 - ElevenLabs + **trivial** → `qwen - qwen36-35b-a3b` (lightweight)
 
 > Emit `llm: "anthropic - claude-haiku-4-5"` for any agent doing real work (transfers, careful data
-> capture), trivial-tier or not — see behavioral §7b. The tree's Qwen pick is the cost-lean option, not a
+> capture), trivial-tier or not — see behavioral §7b. The tree's Qwen pick is the lightweight option, not a
 > correction.
 
 #### `optimizedSettings` — the platform's suggestion (response-only)
