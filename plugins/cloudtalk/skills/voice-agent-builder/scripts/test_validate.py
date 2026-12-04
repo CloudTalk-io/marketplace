@@ -1670,6 +1670,69 @@ if error_codes(_stored) or warn_codes(_stored):
     failures.append("a stored agent with an external rule and allowed values must validate clean, got %s / %s"
                     % (error_codes(_stored), warn_codes(_stored)))
 
+# 38) The LLM sets are the API's registry, per provider, copied by hand: a model the API takes must not be
+# refused here, and one it refuses must not pass. The OpenAI realtime provider stays out of the plugin, so a
+# model only that provider runs is unknown here.
+_BOTH = {
+    "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
+    "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
+    "openai - gpt-5.4-nano", "openai - gpt-5.6-luna", "anthropic - claude-haiku-4-5",
+    "google - gemini-2.5-flash", "google - gemini-3-flash-preview", "google - gemini-3.1-flash-lite",
+    "google - gemini-3.5-flash",
+}
+_ELEVENLABS_ONLY = {
+    "openai - gpt-5", "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.5",
+    "openai - gpt-5.6-terra", "openai - gpt-6-luna", "openai - gpt-6.1-terra",
+    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "anthropic - claude-sonnet-5",
+    "anthropic - claude-sonnet-5-5", "anthropic - claude-haiku-5-5", "anthropic - claude-opus-5",
+    "anthropic - claude-opus-4-8", "anthropic - claude-opus-4-7", "anthropic - claude-opus-4-6",
+    "google - gemini-2.5-flash-lite", "google - gemini-3.5-flash-lite", "google - gemini-3.6-flash",
+    "google - gemini-3.8-flash", "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b",
+    "deepseek - deepseek-v41-flash",
+}
+_DEEPGRAM_ONLY = {"openai - gpt-oss-20b", "nvidia - nemotron-3.5-lightning-30b-a3b"}
+if V.ELEVENLABS_MODELS != _BOTH | _ELEVENLABS_ONLY:
+    failures.append("ELEVENLABS_MODELS must mirror the API: missing %s, extra %s"
+                    % (sorted((_BOTH | _ELEVENLABS_ONLY) - V.ELEVENLABS_MODELS),
+                       sorted(V.ELEVENLABS_MODELS - (_BOTH | _ELEVENLABS_ONLY))))
+if V.DEEPGRAM_MODELS != _BOTH | _DEEPGRAM_ONLY:
+    failures.append("DEEPGRAM_MODELS must mirror the API: missing %s, extra %s"
+                    % (sorted((_BOTH | _DEEPGRAM_ONLY) - V.DEEPGRAM_MODELS),
+                       sorted(V.DEEPGRAM_MODELS - (_BOTH | _DEEPGRAM_ONLY))))
+_ON_DEEPGRAM = {"provider": "deepgram", "language": "en-US"}
+for _model in sorted(_BOTH | _ELEVENLABS_ONLY):
+    expect_clean("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m))
+for _model in sorted(_BOTH | _DEEPGRAM_ONLY):
+    expect_clean("%s on Deepgram" % _model, lambda c, m=_model: c.update(_ON_DEEPGRAM, llm=m))
+for _model in sorted(_ELEVENLABS_ONLY):
+    expect_error("%s on Deepgram" % _model, lambda c, m=_model: c.update(_ON_DEEPGRAM, llm=m),
+                 "llm-provider-mismatch")
+for _model in sorted(_DEEPGRAM_ONLY):
+    expect_error("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m),
+                 "llm-provider-mismatch")
+expect_error("a model only the OpenAI realtime provider runs",
+             lambda c: c.__setitem__("llm", "openai - gpt-6-astra"), "llm-invalid")
+# Deepgram's own spelling of a model, normalized to the canonical ID on save.
+for _mask, _canonical in (("open_ai - gpt-5.6-luna", "openai - gpt-5.6-luna"),
+                          ("groq - openai/gpt-oss-20b", "openai - gpt-oss-20b"),
+                          ("nvidia - nvidia/nemotron-3.5-lightning-30b-a3b",
+                           "nvidia - nemotron-3.5-lightning-30b-a3b")):
+    if V.NATIVE_LLM_MASKS.get(_mask) != _canonical:
+        failures.append("native mask %r must normalize to %r, got %r"
+                        % (_mask, _canonical, V.NATIVE_LLM_MASKS.get(_mask)))
+    _cfg = copy.deepcopy(BASE)
+    _cfg.update(_ON_DEEPGRAM, llm=_mask)
+    if error_codes(_cfg) or warn_codes(_cfg) or "llm-native-mask" not in info_codes(_cfg):
+        failures.append("%s on Deepgram: expected an INFO llm-native-mask only, got %s / %s / %s"
+                        % (_mask, error_codes(_cfg), warn_codes(_cfg), info_codes(_cfg)))
+expect_error("an OpenAI spelling Deepgram does not use for gpt-oss",
+             lambda c: c.update(_ON_DEEPGRAM, llm="open_ai - gpt-oss-20b"), "llm-invalid")
+for _alias, _target in (("google - gemini-2.0-flash-lite", "google - gemini-3.5-flash-lite"),
+                        ("google - gemini-1.5-pro", "google - gemini-3.5-flash")):
+    if V.LEGACY_LLM_ALIASES.get(_alias) != _target:
+        failures.append("legacy alias %r must normalize to %r, got %r"
+                        % (_alias, _target, V.LEGACY_LLM_ALIASES.get(_alias)))
+
 if failures:
     print("FAIL — %d check(s):" % len(failures))
     for f in failures:

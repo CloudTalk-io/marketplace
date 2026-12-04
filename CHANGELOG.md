@@ -22,6 +22,14 @@ marketplace (Check for updates, or Sync automatically).
   detection switched on without a message, and a translation for a language that is not one of the
   agent's secondary languages. It also checks each new setting's type. An agent without them validates
   as before.
+- **More LLMs available: 41 in all, 39 on ElevenLabs and 17 on Deepgram.** New on ElevenLabs: GPT-5.6 Luna,
+  GPT-5.6 Terra, GPT-6 Luna, GPT-6.1 Terra, Claude Haiku 5.5, Claude Sonnet 5, Claude Sonnet 5.5, Claude
+  Opus 4.6, 4.7, 4.8 and 5, Gemini 3.5 Flash Lite, Gemini 3.8 Flash and DeepSeek Flash 4.1. New on
+  Deepgram: GPT-5.6 Luna, gpt-oss 20B and Nemotron 3.5 Lightning. The validator accepts each on the
+  providers that offer it, and Deepgram's own spelling of the new Deepgram models. Qwen3.5 397B and
+  DeepSeek Flash 4.1 are not available to ElevenLabs agents of companies whose data stays in the EU.
+- **Retired Gemini names now map to current models:** `google - gemini-1.5-pro` saves as Gemini 3.5 Flash
+  and `google - gemini-2.0-flash-lite` as Gemini 3.5 Flash Lite, as the platform does.
 
 ## 0.3.4 — 2026-11-24
 

@@ -71,17 +71,22 @@ ELEVENLABS_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
     "openai - gpt-4.1-nano", "openai - gpt-5", "openai - gpt-5-mini", "openai - gpt-5-nano",
     "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.4-mini",
-    "openai - gpt-5.4-nano", "openai - gpt-5.5", "anthropic - claude-haiku-4-5",
-    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "google - gemini-2.5-flash",
-    "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
-    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.6-flash",
-    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b",
+    "openai - gpt-5.4-nano", "openai - gpt-5.5", "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
+    "openai - gpt-6-luna", "openai - gpt-6.1-terra", "anthropic - claude-haiku-4-5",
+    "anthropic - claude-haiku-5-5", "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6",
+    "anthropic - claude-sonnet-5", "anthropic - claude-sonnet-5-5", "anthropic - claude-opus-4-6",
+    "anthropic - claude-opus-4-7", "anthropic - claude-opus-4-8", "anthropic - claude-opus-5",
+    "google - gemini-2.5-flash", "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.5-flash-lite",
+    "google - gemini-3.6-flash", "google - gemini-3.8-flash", "qwen - qwen36-35b-a3b",
+    "qwen - qwen35-397b-a17b", "deepseek - deepseek-v41-flash",
 }
 DEEPGRAM_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
     "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
-    "openai - gpt-5.4-nano", "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash",
-    "google - gemini-3-flash-preview", "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash",
+    "openai - gpt-5.4-nano", "openai - gpt-5.6-luna", "openai - gpt-oss-20b",
+    "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash", "google - gemini-3-flash-preview",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "nvidia - nemotron-3.5-lightning-30b-a3b",
 }
 # schema.md §4.2 — legacy aliases: accepted on input but normalized to a canonical ID on save.
 LEGACY_LLM_ALIASES = {
@@ -95,14 +100,27 @@ LEGACY_LLM_ALIASES = {
     "anthropic - claude-3-haiku": "anthropic - claude-haiku-4-5",
     "anthropic - claude-3-haiku-20240307": "anthropic - claude-haiku-4-5",
     "anthropic - claude-3-7-sonnet": "anthropic - claude-sonnet-4-5",
-    "google - gemini-2.0-flash-lite": "google - gemini-2.5-flash-lite",
-    "google - gemini-1.5-pro": "google - gemini-2.5-flash",
+    "google - gemini-2.0-flash-lite": "google - gemini-3.5-flash-lite",
+    "google - gemini-1.5-pro": "google - gemini-3.5-flash",
 }
-# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`; the API maps each back to the
-# canonical `openai - <model>`. Derived from DEEPGRAM_MODELS, so only a model Deepgram offers has one.
-NATIVE_LLM_MASKS = {
-    "open_ai - " + m[len("openai - "):]: m for m in DEEPGRAM_MODELS if m.startswith("openai - ")
+# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`, and the two models it runs through
+# other hosts carry that host's path; the API maps each back to the canonical ID. Only a model Deepgram offers
+# has one.
+DEEPGRAM_HOSTED_MASKS = {
+    "openai - gpt-oss-20b": "groq - openai/gpt-oss-20b",
+    "nvidia - nemotron-3.5-lightning-30b-a3b": "nvidia - nvidia/nemotron-3.5-lightning-30b-a3b",
 }
+
+
+def deepgram_mask(model):
+    if model in DEEPGRAM_HOSTED_MASKS:
+        return DEEPGRAM_HOSTED_MASKS[model]
+    if model.startswith("openai - "):
+        return "open_ai - " + model[len("openai - "):]
+    return model
+
+
+NATIVE_LLM_MASKS = {deepgram_mask(m): m for m in DEEPGRAM_MODELS if deepgram_mask(m) != m}
 
 # schema.md §4.4 — built-in premade voice IDs (global, self-contained). These four are usable on BOTH
 # providers (CloudTalk serves ElevenLabs voices for every provider); the full catalog lives in the

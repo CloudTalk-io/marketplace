@@ -152,10 +152,10 @@ never rely on the runtime fallback.
 
 ### 4.2 LLM models — canonical IDs (for `llm`)
 
-The API keeps a fixed **registry of 25 canonical models**. The wire format is a canonical id
-`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen`. **ElevenLabs offers all 25;
-Deepgram offers only the 14 marked ✅ in its column below.** The model must be one the agent's `provider`
-offers or the save is refused with a `422`. Use the **canonical ID**; native/legacy masks are also accepted and
+The API keeps a fixed **registry of 41 canonical models**. The wire format is a canonical id
+`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen` | `deepseek` | `nvidia`.
+**ElevenLabs offers the 39 and Deepgram the 17 marked ✅ in their columns below.** The model must be one the
+agent's `provider` offers or the save is refused with a `422`. Use the **canonical ID**; native/legacy masks are also accepted and
 normalized server-side (responses return the canonical ID).
 
 > **`llm` is the agent's own stored model** (§5): the platform fills it once, at creation, and never
@@ -177,21 +177,42 @@ normalized server-side (responses return the canonical ID).
 | `openai - gpt-5.4-mini` | ✅ | ✅ |
 | `openai - gpt-5.4-nano` | ✅ | ✅ |
 | `openai - gpt-5.5` | ✅ | — |
+| `openai - gpt-5.6-luna` | ✅ | ✅ |
+| `openai - gpt-5.6-terra` | ✅ | — |
+| `openai - gpt-6-luna` | ✅ | — |
+| `openai - gpt-6.1-terra` | ✅ | — |
+| `openai - gpt-oss-20b` | — | ✅ |
 | `anthropic - claude-haiku-4-5` | ✅ | ✅ |
+| `anthropic - claude-haiku-5-5` | ✅ | — |
 | `anthropic - claude-sonnet-4-5` | ✅ | — |
 | `anthropic - claude-sonnet-4-6` | ✅ | — |
+| `anthropic - claude-sonnet-5` | ✅ | — |
+| `anthropic - claude-sonnet-5-5` | ✅ | — |
+| `anthropic - claude-opus-4-6` | ✅ | — |
+| `anthropic - claude-opus-4-7` | ✅ | — |
+| `anthropic - claude-opus-4-8` | ✅ | — |
+| `anthropic - claude-opus-5` | ✅ | — |
 | `google - gemini-2.5-flash` | ✅ | ✅ |
 | `google - gemini-2.5-flash-lite` | ✅ | — |
 | `google - gemini-3-flash-preview` | ✅ | ✅ |
 | `google - gemini-3.1-flash-lite` | ✅ | ✅ |
 | `google - gemini-3.5-flash` | ✅ | ✅ |
+| `google - gemini-3.5-flash-lite` | ✅ | — |
 | `google - gemini-3.6-flash` | ✅ | — |
+| `google - gemini-3.8-flash` | ✅ | — |
 | `qwen - qwen36-35b-a3b` | ✅ | — |
 | `qwen - qwen35-397b-a17b` | ✅ | — |
+| `deepseek - deepseek-v41-flash` | ✅ | — |
+| `nvidia - nemotron-3.5-lightning-30b-a3b` | — | ✅ |
 
 > **Default pick:** `anthropic - claude-haiku-4-5` (offered by both providers) is the safe default for an
 > agent doing real work. The two `qwen` models are valid **ElevenLabs-only** choices — and
 > `qwen - qwen36-35b-a3b` is also the platform's own pick for a *trivial* ElevenLabs agent (§5).
+>
+> **EU data residency:** an ElevenLabs agent of a company whose data stays in the EU runs only the models
+> ElevenLabs serves there with zero data retention. `qwen - qwen35-397b-a17b` and
+> `deepseek - deepseek-v41-flash` are refused with a `422` for such an agent; the validator cannot see the
+> company's residency, so pick another model when the user's data must stay in the EU.
 >
 > An `llm` is valid only if the agent's `provider` offers it (e.g. `openai - gpt-5` on a Deepgram agent →
 > `422`). When you change `provider`, check the `llm` against the new column.
@@ -200,11 +221,12 @@ normalized server-side (responses return the canonical ID).
 > save (the export then shows the canonical one). Always author the canonical ID — the bundled validator
 > (§9) flags legacy aliases. Examples: `anthropic - claude-3-7-sonnet` → `anthropic - claude-sonnet-4-5`;
 > `anthropic - claude-3-haiku` → `anthropic - claude-haiku-4-5`; `google - gemini-1.5-pro` →
-> `google - gemini-2.5-flash`; `google - gemini-2.0-flash-lite` → `google - gemini-2.5-flash-lite`.
+> `google - gemini-3.5-flash`; `google - gemini-2.0-flash-lite` → `google - gemini-3.5-flash-lite`.
 >
 > **Native masks:** Deepgram's own spelling of an OpenAI model is `open_ai - <model>` (e.g.
-> `open_ai - gpt-4o-mini`). It is accepted and normalized to the canonical `openai - <model>`, but only
-> for models Deepgram offers — there is no `open_ai - gpt-5`. Prefer the canonical ID. Any other string
+> `open_ai - gpt-4o-mini`), and of its two hosted models `groq - openai/gpt-oss-20b` and
+> `nvidia - nvidia/nemotron-3.5-lightning-30b-a3b`. Each is accepted and normalized to the canonical ID, but
+> only for models Deepgram offers — there is no `open_ai - gpt-5`. Prefer the canonical ID. Any other string
 > is an unknown model: the save is refused with `422` `LLM_OVERRIDE_INVALID`.
 
 ### 4.3 Languages (per provider)
