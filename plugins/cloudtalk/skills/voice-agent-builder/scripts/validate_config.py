@@ -172,6 +172,9 @@ BACKGROUND_SOUND_PRESETS = {                                   # schema.md §10
     "office", "office2", "restaurant", "city", "typing", "elevator", "elevator2", "elevator3", "elevator4",
 }
 BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §10 — preset required
+# A read returns these as null when unset, and the save takes null as unset, so a fetched document that
+# sends them back unchanged must validate.
+ELEVENLABS_SETTINGS_READ_AS_NULL = frozenset({"backgroundSound"})
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
 # schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str[]",
@@ -810,6 +813,8 @@ def validate(cfg, fields, rep):
         for key, val in els.items():
             shape = ELEVENLABS_SETTING_SHAPES.get(key)
             where = "elevenLabsSettings.%s" % key
+            if val is None and key in ELEVENLABS_SETTINGS_READ_AS_NULL:
+                continue
             if shape is None:
                 # The /validate endpoint (and this validator) reject unknown keys recursively; the save
                 # silently drops them. Flagging here catches what the save would swallow unremarked.

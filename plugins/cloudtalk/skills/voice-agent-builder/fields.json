@@ -148,6 +148,7 @@
     { "path": "voiceAgentId", "reason": "response-only" },
     { "path": "createdAt", "reason": "response-only" },
     { "path": "updatedAt", "reason": "response-only" },
+    { "path": "dataResidency", "reason": "response-only: the region where the agent's AI data is processed (default | eu), set by the platform" },
     { "path": "companyId", "reason": "FE export tag; API ignores; used only for cross-company import detection" },
     { "path": "environmentName", "reason": "FE export tag; API ignores" },
     { "path": "firstMessage", "reason": "does not exist in v2; the greeting field is `greeting`" },

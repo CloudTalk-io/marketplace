@@ -39,8 +39,9 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 > into an update. It moves when the optimized settings are applied (§5): `apply_optimized_settings: true` on
 > `cloudtalk_update_voice_agent`, or the dashboard's **Optimized settings** notice where it is enabled. The
 > API would also take the latest on a replace; never writing it yourself is this plugin's rule.
-> `id` / `voiceAgentId` / `createdAt` / `updatedAt` are response-only. They appear on GET/export but are
-> ignored on import — do not author them. So is `hashes`: fingerprints the server computes over the config
+> `id` / `voiceAgentId` / `createdAt` / `updatedAt` / `dataResidency` (the region where the agent's AI data
+> is processed, `default` or `eu`) are response-only. They appear on GET/export but are ignored on import —
+> do not author them. So is `hashes`: fingerprints the server computes over the config
 > and returns on a read. `deepgramSettings` comes back on a read too: a stored Deepgram-only settings
 > object, empty today and kept when omitted (like `elevenLabsSettings`). The generator omits both.
 >
@@ -812,7 +813,7 @@ that interrupts, or ambience. **When to reach for each, and what values to pick:
 - **`backgroundSound`** — an ambient bed played under the agent: `preset` (**required when the object is
   present**; one of `office`, `office2`, `restaurant`, `city`, `typing`, `elevator`, `elevator2`,
   `elevator3`, `elevator4`), `volume` (optional, `0`–`1`), `crossfadeLoop` (optional bool). Omit the
-  whole object to play no bed.
+  whole object, or send `null` as a read returns it for an agent without one, to play no bed.
 - **`turn_v3` is safe** through this API: the ASR provider is pinned server-side to the one `turn_v3`
   needs (`scribe_realtime`) on every ElevenLabs payload — it is never yours to set.
 - **Preserve-on-omit on PUT at the object level:** omit the whole object → stored settings kept; send

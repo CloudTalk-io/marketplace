@@ -1823,6 +1823,29 @@ if OPENAI not in _top["provider"]["enum"] or "openai" in _top["provider"]["enum"
 if _top["voice"].get("required") is not True:
     failures.append("fields.json voice stays required; only a GPT-Live agent goes without one")
 
+# 39) A document fetched from the platform carries the server-owned keys, the agent's data region among
+# them, and the full `elevenLabsSettings` block, `backgroundSound: null` when no ambience is set. It
+# validates without an error: each server-owned key is reported like `id`, as a key not to author.
+_fetched = copy.deepcopy(BASE)
+_fetched.update({"id": "66aa11bb22cc33dd44ee55ff", "voiceAgentId": "66aa11bb22cc33dd44ee55fe",
+                 "version": 2, "minorVersion": 3, "createdAt": "2026-12-01T10:00:00Z",
+                 "updatedAt": "2026-12-02T10:00:00Z", "dataResidency": "eu",
+                 "hashes": {"scheme": 1, "full": "f", "behaviour": "b"}, "warnings": [], "errorCodes": [],
+                 "elevenLabsSettings": {"speculativeTurn": False, "turnEagerness": "normal",
+                                        "turnModel": "turn_v3", "vad": False, "asrKeywords": [],
+                                        "interruptionIgnoreTerms": [], "interruptionIgnoreTermLanguages": [],
+                                        "backgroundSound": None}})
+if error_codes(_fetched):
+    failures.append("a fetched document must validate without an error, got %s" % error_codes(_fetched))
+_fetched_rep = V.Report()
+V.validate(_fetched, FIELDS, _fetched_rep)
+_levels = {i.where: (i.level, i.code) for i in _fetched_rep.issues}
+if _levels.get("dataResidency") != _levels.get("id"):
+    failures.append("dataResidency must report like id, got %s / %s"
+                    % (_levels.get("dataResidency"), _levels.get("id")))
+if "dataResidency" not in _registry_forbidden:
+    failures.append("fields.json: `dataResidency` must be forbidden")
+
 if failures:
     print("FAIL — %d check(s):" % len(failures))
     for f in failures:
