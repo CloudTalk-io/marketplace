@@ -5,6 +5,48 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.7 — 2026-12-15
+
+- **`voice-agent-builder` sets up country tabs.** An agent can greet callers from chosen countries in their
+  own language: a tab lists countries and gives their calls an opening language, a voice and a greeting, plus
+  language instructions for formality and how to address people. Every other call gets the agent's default
+  language, voice and greeting. On ElevenLabs the agent stays multilingual; on GPT-Live a call, on a tab or
+  the default, switches only among its opening language and the languages of its voice; on Deepgram a tab's
+  call stays in the tab's language, and calls on the default work as before (on `multi` they still follow the
+  caller). The set-up walkthrough offers tabs after the language step when one number serves callers from
+  several countries, asks which countries and which language each gets, and writes each tab's greeting as the
+  default greeting in that language. On a GPT-Live agent a tab speaks a GPT-Live voice, and schema §12 now
+  lists the languages each GPT-Live voice speaks. The field registry and schema §13 list `countryOverrides`
+  and `languageInstructions` (also accepted on its own, for the default calls) with the save's rules, and the
+  validator refuses what the save refuses, at the same paths: more than 25 tabs or 250 countries in one, a
+  country that is not an uppercase code from the list (`GB`, not `UK`) or that is listed twice, a missing
+  language or voice, `multi`, a language outside the agent's languages on ElevenLabs or GPT-Live or one the
+  voices do not speak on Deepgram, a GPT-Live voice in a tab on another provider, and a text over 2,000
+  characters. When a config leaves out the provider, an edit keeps the agent's stored provider, which the
+  validator cannot see, so it warns instead of refusing: a tab language that the provider the config would get
+  on create cannot open (one no provider opens is still refused), a tab language outside the agent's
+  languages, and a GPT-Live voice in a tab. An empty tab greeting is a warning, as for the default greeting.
+  It also warns about `EH`, which the save accepts but no call matches (Western Sahara numbers count as
+  Morocco, `MA`), about `MF` or `BL` listed without the rest of `GP`, `BL` and `MF`, which share their
+  numbers, and about `AX`, `SJ`, `CC`, `CX` and `VA` listed without the neighbour their mobiles count as
+  (`FI`, `NO`, `AU`, `AU`, `IT`), and `IM` without `GB`, which some Isle of Man mobiles count as; schema §13
+  says what to list, and to ask the user before a tab takes a neighbour's callers. Example E5 greets callers
+  from Germany, Austria and Liechtenstein in German and from France and Monaco in French.
+- **Editing keeps the tabs.** A save that leaves out `countryOverrides` or `languageInstructions` keeps the
+  stored ones, and a sent list replaces them all. When a save changes the tabs, or sends a full document
+  (offline or a create), the guidance sends every stored tab back unless the user asked to remove it; a
+  connected update that leaves the tabs alone leaves `countryOverrides` out. When a save changes the provider,
+  the agent's languages or the default greeting, the guidance in both skills re-checks every stored tab and
+  sends the updated tabs in the same save: the save refuses a tab that no longer fits, and a tab keeps its own
+  greeting. Undoing a change that added the agent's first tabs, language instructions or another list or text
+  setting clears them again, in the builder and in `voice-agent-replay`. `voice-agent-replay` sends the tabs
+  complete when a fix changes one, and traces a weak opening or a wrong language on a call from a tab's
+  country to that tab.
+- **A document fetched from CloudTalk validates.** Its data region (`dataResidency`) is listed with the other
+  keys the platform sets, like `id` and `createdAt`, instead of being refused as an unknown field, and the
+  `elevenLabsSettings.backgroundSound: null` a read returns for an agent without background sound means no
+  background sound instead of a wrong type.
+
 ## 0.3.6 — 2026-12-10
 
 - **`voice-agent-builder` knows OpenAI GPT-Live.** `provider` now also takes `openai-gpt-live-1`. It is an
