@@ -1846,6 +1846,215 @@ if _levels.get("dataResidency") != _levels.get("id"):
 if "dataResidency" not in _registry_forbidden:
     failures.append("fields.json: `dataResidency` must be forbidden")
 
+# 40) Country tabs (`countryOverrides`) and `languageInstructions` (schema §13): every rule the save applies,
+# as an ERROR at the save's path; nothing the save accepts is an ERROR, except an unknown key in a tab, which
+# the save drops without a word and the /validate endpoint refuses.
+def issues_of(cfg):
+    rep = V.Report()
+    V.validate(cfg, FIELDS, rep)
+    return [(i.level, i.code, i.where) for i in rep.issues]
+
+
+def tab(countries=("DE", "AT"), language="de", voice="cgSgspJ2msm6clMCkdW9",
+        greeting="Willkommen bei Acme. Wie kann ich helfen?", **extra):
+    out = {"countries": list(countries) if isinstance(countries, (list, tuple)) else countries,
+           "language": language, "voice": voice, "greeting": greeting}
+    out.update(extra)
+    return out
+
+
+def with_tabs(*tabs, **top):
+    def mutate(cfg):
+        cfg["secondaryLanguages"] = ["de", "fr"]
+        cfg["countryOverrides"] = list(tabs)
+        cfg.update(top)
+    return mutate
+
+
+def expect_issue(name, mutate, level, code, where):
+    cfg = copy.deepcopy(BASE)
+    mutate(cfg)
+    got = issues_of(cfg)
+    if (level, code, where) not in got:
+        failures.append("%s: expected %s %s at %s, got %s" % (name, level, code, where, got))
+    return got
+
+
+_tabs_ok = with_tabs(tab(), tab(["FR"], "fr", greeting="Bienvenue chez Acme. Comment puis-je vous aider ?",
+                                languageInstructions="Use the formal form of address."),
+                     languageInstructions="Keep a warm, informal tone.")
+expect_clean("two valid country tabs with language instructions", _tabs_ok)
+expect_clean("an empty tab list clears the tabs", lambda c: c.update({"countryOverrides": [],
+                                                                   "languageInstructions": ""}))
+expect_clean("a tab in the agent's own language needs no secondary language",
+             lambda c: c.__setitem__("countryOverrides", [tab(["US", "GB"], "en")]))
+expect_clean("XK, AC and TA are regions a phone number resolves to",
+             with_tabs(tab(["XK", "AC", "TA"])))
+_eh = expect_issue("EH is accepted but matches no call", with_tabs(tab(["MA", "EH"])),
+                   "WARN", "override-country-no-call", "countryOverrides[0].countries[1]")
+if [i for i in _eh if i[0] == "ERROR"]:
+    failures.append("the save accepts EH, so it is no error, got %s" % _eh)
+expect_issue("MF alone misses the mobile callers, which count as GP", with_tabs(tab(["MF"])),
+             "WARN", "override-country-shared-numbers", "countryOverrides[0].countries[0]")
+expect_issue("BL and MF without GP", with_tabs(tab(["FR", "BL", "MF"])),
+             "WARN", "override-country-shared-numbers", "countryOverrides[0].countries[1]")
+for _codes in (["GP", "MF"], ["GP", "BL"]):
+    expect_issue("%s without the third shared-number code" % "+".join(_codes), with_tabs(tab(_codes)),
+                 "WARN", "override-country-shared-numbers", "countryOverrides[0].countries[1]")
+expect_clean("GP, BL and MF listed together", with_tabs(tab(["MF", "GP", "BL"])))
+for _code, _neighbour in (("AX", "FI"), ("SJ", "NO"), ("CC", "AU"), ("CX", "AU"), ("VA", "IT"), ("IM", "GB")):
+    _got = expect_issue("%s without %s, which its mobiles count as" % (_code, _neighbour),
+                        with_tabs(tab(["DE", _code])),
+                        "WARN", "override-country-mobiles-elsewhere", "countryOverrides[0].countries[1]")
+    if [i for i in _got if i[0] == "ERROR"]:
+        failures.append("the save accepts %s, so it is no error, got %s" % (_code, _got))
+    expect_no_warn("%s with %s in the same tab" % (_code, _neighbour), with_tabs(tab([_code, _neighbour])),
+                   "override-country-mobiles-elsewhere")
+expect_issue("AX with FI in another tab still misses its mobile callers",
+             with_tabs(tab(["AX"]), tab(["FI"], "fr")),
+             "WARN", "override-country-mobiles-elsewhere", "countryOverrides[0].countries[0]")
+expect_no_warn("a neighbour alone needs nothing more", with_tabs(tab(["FI", "NO", "AU", "IT", "GB"])),
+               "override-country-mobiles-elsewhere")
+expect_clean("GP alone needs no BL or MF", with_tabs(tab(["GP"])))
+for _code in ("de", "UK", "ZZ", "001", "D", "DEU", "AQ"):
+    expect_issue("country %r" % _code, with_tabs(tab([_code])),
+                 "ERROR", "override-country-invalid", "countryOverrides[0].countries[0]")
+expect_issue("a country as a number", with_tabs(tab([49])), "ERROR", "bad-type", "countryOverrides[0].countries[0]")
+expect_issue("a country twice in one tab", with_tabs(tab(["DE", "AT", "DE"])),
+             "ERROR", "override-country-duplicate", "countryOverrides[0].countries[2]")
+expect_issue("a country in two tabs", with_tabs(tab(), tab(["CH", "AT"])),
+             "ERROR", "override-country-duplicate", "countryOverrides[1].countries[1]")
+expect_issue("a tab with no country", with_tabs(tab([])),
+             "ERROR", "override-countries-required", "countryOverrides[0].countries")
+expect_issue("a tab without the countries key", with_tabs({"language": "de", "voice": "cgSgspJ2msm6clMCkdW9"}),
+             "ERROR", "override-countries-required", "countryOverrides[0].countries")
+_many = expect_issue("251 countries in one tab", with_tabs(tab(["DE"] * 251)),
+                     "ERROR", "override-limit-exceeded", "countryOverrides[0].countries")
+if any(code.startswith("override-country") for _, code, _ in _many):
+    failures.append("a list over 250 countries is reported once, without its countries, got %s" % _many)
+expect_no_code("250 countries in one tab is the limit, not over it", with_tabs(tab(["DE"] * 250)),
+               "override-limit-exceeded")
+_26_COUNTRIES = "AD AE AF AG AI AL AM AO AR AS AT AU AW AZ BA BB BD BE BF BG BH BI BJ BM BN BR".split()
+_26 = expect_issue("26 tabs", with_tabs(*[tab([c], "xx", voice="") for c in _26_COUNTRIES]),
+                   "ERROR", "override-limit-exceeded", "countryOverrides")
+if [i for i in _26 if i[2].startswith("countryOverrides[")]:
+    failures.append("past 25 tabs no tab is checked, as on the save, got %s" % _26)
+expect_clean("25 tabs is the limit, not over it", with_tabs(*[tab([c]) for c in _26_COUNTRIES[:25]]))
+expect_issue("a tab without a language", with_tabs(tab(language="")),
+             "ERROR", "missing-required", "countryOverrides[0].language")
+expect_issue("a tab without a voice", with_tabs(tab(voice="")),
+             "ERROR", "missing-required", "countryOverrides[0].voice")
+expect_issue("a tab without the language key", with_tabs({"countries": ["DE"], "voice": "cgSgspJ2msm6clMCkdW9"}),
+             "ERROR", "missing-required", "countryOverrides[0].language")
+expect_issue("a tab without the voice key", with_tabs({"countries": ["DE"], "language": "de"}),
+             "ERROR", "missing-required", "countryOverrides[0].voice")
+expect_issue("multi in a tab", with_tabs(tab(language="multi")),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+expect_issue("multi in a tab on Deepgram too",
+             lambda c: c.update({"language": "multi", "provider": "deepgram", "llm": "openai - gpt-4o-mini",
+                                 "countryOverrides": [tab(language="multi")]}),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+expect_issue("a language ElevenLabs does not serve", with_tabs(tab(language="xx")),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+_rep = expect_issue("an ElevenLabs tab language outside the agent's languages", with_tabs(tab(language="it")),
+                    "ERROR", "override-language-not-in-repertoire", "countryOverrides[0].language")
+expect_clean("the agent's languages match case-insensitively",
+             with_tabs(tab(), secondaryLanguages=["DE", "fr"]))
+expect_clean("a tab language matches the agent's languages case-insensitively", with_tabs(tab(language="DE")))
+expect_issue("without a sent provider the stored one decides, so a warning",
+             lambda c: (c.pop("provider"), c.__setitem__("countryOverrides", [tab(language="it")])),
+             "WARN", "override-language-not-in-repertoire", "countryOverrides[0].language")
+expect_issue("without a sent provider, a language only another provider opens is a warning",
+             lambda c: (c.pop("provider"), c.__setitem__("countryOverrides", [tab(["TW"], "zh-TW")])),
+             "WARN", "language-provider-mismatch", "countryOverrides[0].language")
+expect_issue("without a sent provider, a language no provider opens is still an error",
+             lambda c: (c.pop("provider"), c.__setitem__("countryOverrides", [tab(language="xx")])),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+_stored_may_be_elevenlabs = expect_issue(
+    "without a sent provider an agent that looks like Deepgram may be stored on ElevenLabs, so a warning",
+    lambda c: (c.pop("provider"), c.update({"language": "en-US", "llm": "openai - gpt-4o-mini",
+                                             "countryOverrides": [tab()]})),
+    "WARN", "override-language-not-in-repertoire", "countryOverrides[0].language")
+if [i for i in _stored_may_be_elevenlabs if i[0] == "ERROR"]:
+    failures.append("a Deepgram-looking tab config without a sent provider has no error, got %s"
+                    % _stored_may_be_elevenlabs)
+expect_issue("a tab language that is not a string", with_tabs(tab(language=5)),
+             "ERROR", "bad-type", "countryOverrides[0].language")
+expect_issue("a tab voice that is not a string", with_tabs(tab(voice=5)),
+             "ERROR", "bad-type", "countryOverrides[0].voice")
+_deepgram = {"language": "en-US", "provider": "deepgram", "llm": "openai - gpt-4o-mini"}
+expect_clean("a Deepgram tab needs no secondary language",
+             lambda c: c.update(dict(_deepgram, countryOverrides=[tab(), tab(["NL", "BE"], "nl-BE")])))
+for _code in ("ca", "et", "lt", "lv", "th"):
+    expect_issue("Deepgram tab in %r, which its voices do not speak" % _code,
+                 lambda c, code=_code: c.update(dict(_deepgram, countryOverrides=[tab(["ES"], code)])),
+                 "ERROR", "language-not-supported", "countryOverrides[0].language")
+expect_issue("a Deepgram tab in a language Deepgram does not serve",
+             lambda c: c.update(dict(_deepgram, countryOverrides=[tab(["HR"], "hr")])),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+
+
+def gpt_live_tabs(*tabs):
+    return lambda c: (on_openai(c), c.update({"secondaryLanguages": ["de", "fr"], "countryOverrides": list(tabs)}))
+
+
+expect_clean("a GPT-Live tab speaks a GPT-Live voice", gpt_live_tabs(tab(voice="marin")))
+expect_clean("a GPT-Live tab may keep a library voice", gpt_live_tabs(tab()))
+expect_issue("a GPT-Live tab language outside the agent's languages", gpt_live_tabs(tab(language="it")),
+             "ERROR", "override-language-not-in-repertoire", "countryOverrides[0].language")
+expect_issue("multi in a GPT-Live tab", gpt_live_tabs(tab(language="multi")),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+expect_issue("a language GPT-Live does not serve", gpt_live_tabs(tab(language="xx")),
+             "ERROR", "language-not-supported", "countryOverrides[0].language")
+expect_issue("a GPT-Live voice in an ElevenLabs tab", with_tabs(tab(voice="marin")),
+             "ERROR", "voice-not-in-library", "countryOverrides[0].voice")
+expect_issue("a GPT-Live voice in a Deepgram tab",
+             lambda c: c.update(dict(_deepgram, countryOverrides=[tab(voice="marin")])),
+             "ERROR", "voice-not-in-library", "countryOverrides[0].voice")
+expect_issue("a GPT-Live voice in a tab without a sent provider",
+             lambda c: (with_tabs(tab(voice="marin"))(c), c.pop("provider")),
+             "WARN", "voice-not-in-library", "countryOverrides[0].voice")
+for _where, _mutate in (
+        ("countryOverrides[0].greeting", with_tabs(tab(greeting="x" * 2001))),
+        ("countryOverrides[0].languageInstructions", with_tabs(tab(languageInstructions="x" * 2001))),
+        ("languageInstructions", lambda c: c.__setitem__("languageInstructions", "x" * 2001))):
+    expect_issue("%s over 2000 characters" % _where, _mutate, "ERROR", "override-limit-exceeded", _where)
+expect_clean("2000 characters, counted as characters, not bytes",
+             with_tabs(tab(greeting="ü" * 2000, languageInstructions="ß" * 2000), languageInstructions="é" * 2000))
+expect_issue("an inbound tab without a greeting", with_tabs(tab(greeting="")),
+             "WARN", "inbound-greeting", "countryOverrides[0].greeting")
+expect_no_code("an empty tab greeting is no error", with_tabs(tab(greeting="")), "missing-required")
+expect_issue("an outbound tab without a greeting",
+             lambda c: (with_tabs({"countries": ["DE"], "language": "de", "voice": "cgSgspJ2msm6clMCkdW9"})(c),
+                        c.update({"direction": "outbound"})),
+             "WARN", "outbound-greeting", "countryOverrides[0].greeting")
+expect_issue("a tab voice outside the documented set", with_tabs(tab(voice="AbCdEfGhIjKlMnOpQrSt")),
+             "WARN", "voice-unknown", "countryOverrides[0].voice")
+expect_issue("an unknown key in a tab", with_tabs(tab(instructions="formal")),
+             "ERROR", "unknown-field", "countryOverrides[0].instructions")
+expect_issue("countryOverrides as an object", lambda c: c.__setitem__("countryOverrides", tab()),
+             "ERROR", "bad-type", "countryOverrides")
+expect_issue("a tab that is not an object", with_tabs("DE"), "ERROR", "bad-type", "countryOverrides[0]")
+expect_issue("the tab after one that is not an object is still checked", with_tabs("DE", tab(language="")),
+             "ERROR", "missing-required", "countryOverrides[1].language")
+expect_issue("countries as a string", with_tabs(tab("DE")), "ERROR", "bad-type", "countryOverrides[0].countries")
+expect_issue("countries as an empty string", with_tabs(tab("")), "ERROR", "bad-type", "countryOverrides[0].countries")
+expect_issue("a greeting as a list", with_tabs(tab(greeting=["Hallo"])),
+             "ERROR", "bad-type", "countryOverrides[0].greeting")
+expect_issue("languageInstructions as a list", lambda c: c.__setitem__("languageInstructions", ["formal"]),
+             "ERROR", "bad-type", "languageInstructions")
+_country_rows = {f["path"]: f for f in FIELDS["topLevel"]}
+for _path in ("countryOverrides", "languageInstructions"):
+    if (_country_rows.get(_path) or {}).get("authoring") != "generate":
+        failures.append("fields.json: `%s` must be a generate topLevel field" % _path)
+_tab_fields = ["countries", "language", "voice", "greeting", "languageInstructions"]
+if [s["path"] for s in (_country_rows.get("countryOverrides") or {}).get("subFields", [])] != _tab_fields:
+    failures.append("fields.json: countryOverrides subFields must be %s" % _tab_fields)
+_e5 = V.parse_config(open(os.path.join(HERE, "..", "examples", "E5-inbound-multilingual.jsonc"),
+                          encoding="utf-8").read())
+if not _e5.get("countryOverrides") or not _e5.get("languageInstructions"):
+    failures.append("E5 must teach country tabs and the Default's languageInstructions")
+
 if failures:
     print("FAIL — %d check(s):" % len(failures))
     for f in failures:

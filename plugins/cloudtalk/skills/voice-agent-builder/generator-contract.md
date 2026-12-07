@@ -301,9 +301,17 @@ real IDs. **Never synthesize an update payload from memory or the conversation.*
 on a blank agent, every field you authored). The tool merges what you send onto its own fresh read of the
 stored agent: a field you leave out keeps its stored value, and a top-level field you send replaces the
 stored one whole. So a changed collection (`skills`, `scenarios`, `guardrails`, `secondaryLanguages`,
-`knowledgeBaseIds`) or `elevenLabsSettings` goes in complete, as read and then edited. Don't re-send the
+`knowledgeBaseIds`, `countryOverrides`) or `elevenLabsSettings` goes in complete, as read and then edited. Don't re-send the
 whole document: it would overwrite, field by field, anything changed in the dashboard since your read. No
 `get`, no write.
+
+**Stored tabs follow the rest of the agent only when you send them.** When a save changes `provider`,
+`language`, `secondaryLanguages` or the Default `greeting` of an agent with country tabs, re-check every
+stored tab against the fresh read and send the updated `countryOverrides` in the same save. The save checks
+the stored tabs against the new values and refuses one that no longer fits, like a GPT-Live voice after a move
+to another provider, or a tab language no longer among the agent's languages; a changed Default greeting
+saves, but every tab keeps its old greeting, so carry the change into each one (schema §13). The validator
+cannot warn here: a connected update does not carry the stored tabs.
 
 **2. Know what omission means where.** On the connected update, omission keeps the stored value (item 1).
 On a **full document** (an Expert-Mode paste, or `cloudtalk_create_voice_agent`, a clone included) it does
@@ -312,6 +320,10 @@ not:
   list you read, even when the task has nothing to do with knowledge.
 - `elevenLabsSettings`: **omitted preserves** the stored object; **present replaces it wholesale**,
   everywhere. To change one knob, send the whole object with that knob changed (behavioral §9).
+- `countryOverrides` and `languageInstructions` work the same way: **omitted preserves** the
+  stored tabs and text, **present replaces them wholesale**, and `[]` / `""` clears them. To change one
+  tab, send every tab, the changed one edited; leave a tab out only when the user asked to remove it
+  (schema §13).
 - `optimizeStreamingLatency` behaves the opposite way to `dialTime`: omitted from a full document it
   **resets to `0`** rather than preserving, so a full document always carries it.
 - **Cloning is `get` → `create`, and the copy is not the original.** There is no clone tool: whatever you

@@ -26,7 +26,7 @@ the examples doing real work set Haiku 4.5.
 | `E2-outbound-confirmation-de.jsonc` | Appointment confirmation, German | outbound | ElevenLabs (`de`); complex via scenarios → Haiku 4.5 |
 | `E3-inbound-qualification-cfd.jsonc` | Lead qualification → CFD routing (**explicit-Call-Flow exception**), routing signal closed with **`allowedValues`** | inbound | ElevenLabs (`en`); trivial-tier, Haiku 4.5 over the Qwen pick |
 | `E4-inbound-support.jsonc` | Support intake on Deepgram by choice, no transfer; **`toolCall` scenario + `extractData` webhook**, `tone`/`verbosity` on a Deepgram agent | inbound | Deepgram (chosen on plain `en`) → Haiku 4.5 |
-| `E5-inbound-multilingual.jsonc` | Multilingual table-reservation request intake | inbound | ElevenLabs (required: multilingual) → Haiku 4.5 |
+| `E5-inbound-multilingual.jsonc` | Multilingual table-reservation request intake, with country tabs | inbound | ElevenLabs (required: multilingual) → Haiku 4.5 |
 | `E6-inbound-frontdesk-enus.jsonc` | US-English front desk; callback instead of a handoff | inbound | Deepgram (`en-US` — Deepgram-exclusive) → Haiku 4.5 |
 | `E7-inbound-afterhours-message.jsonc` | After-hours message taker (`takeMessage`) | inbound | ElevenLabs (`en`); trivial-tier, Haiku 4.5 over the Qwen pick |
 | `E8-inbound-frontdesk-identity.jsonc` | Hotel front desk; **`tone`/`verbosity` + `elevenLabsSettings` showcase** | inbound | ElevenLabs (`en`); complex via prompt length → Haiku 4.5 |
@@ -69,7 +69,10 @@ while **E9** ships its human handoff as a **disabled group draft** the user fini
   calendar, which costs a calendar integration. E5's three hangup scenarios carry an **empty `reply`** by
   design — the closings live in the `goalPrompt` and each scenario fires after the goodbye (behavioral
   §4.3). A literal English `reply` would also work for a multilingual agent; the compiled prompt renders it
-  in the caller's language (§4.2).
+  in the caller's language (§4.2). It also carries **country tabs** (`countryOverrides`): callers from
+  Germany, Austria and Liechtenstein hear the greeting in German, callers from France and Monaco in French,
+  each with language instructions for how to address them, while everyone else gets the English Default.
+  Switzerland stays on the Default on purpose, since its callers' language does not follow the country.
 - **E2** — outbound confirmation; it confirms verbally. To text a confirmation, add a `sendSms` scenario
   with a company-owned sender (**E9** shows the caller-gated shape, **E10** the booking-triggered one).
   Any URL in the message must be a **static user-supplied link, copied verbatim** — an AI Voice Agent can't generate a

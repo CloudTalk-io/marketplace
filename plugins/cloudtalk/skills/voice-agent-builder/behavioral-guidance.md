@@ -304,7 +304,57 @@ truncates a legitimate call.
   language: it is the opening line callers hear.
 - For **multilingual** (ElevenLabs + `secondaryLanguages`), the runtime tells the agent to detect and
   answer in the caller's language, so the config text needs no per-language copies.
-- When several languages are needed but not in the *same* call, prefer **one agent per language**.
+- When callers' language follows their **country** (one number serves several markets), use **country
+  tabs** on one agent (below). When the languages need different jobs, not just different words, prefer
+  **one agent per language**.
+
+### Country tabs — `countryOverrides` (schema §13)
+
+A tab gives the calls from the countries it lists their own **opening language, voice and greeting**, plus
+**language instructions**; every other call gets the Default (the top-level `language`, `voice`, `greeting`
+and `languageInstructions`). The agent stays the same agent: one `goalPrompt`, the same skills and
+scenarios. On ElevenLabs it still switches to any of its languages mid-call; on GPT-Live a call, on a tab or
+the Default, switches only among its opening language and the languages of its voice (schema §12), whatever
+`secondaryLanguages` holds.
+
+- **Suggest tabs** when the business serves callers from several countries on one number and their first words
+  should be in their own language: a cross-border shop, a hotel with guests from neighbouring countries, a
+  support line for several markets. Don't suggest them for a single-country agent, or when the caller's
+  language does not follow their country (then plain `secondaryLanguages` on ElevenLabs does the job).
+- **The countries are the user's to give** — the markets they serve. Ask which countries, and which
+  language each should get, in the intake batch; never assume a language from a country that has several.
+  Callers from a territory with its own code (schema §13) need it listed too; list `MA` for Western Sahara,
+  whose own `EH` matches no call, and `GP`, `BL` and `MF` together for Guadeloupe, Saint-Barthélemy or
+  Saint-Martin. For Åland, Svalbard, the Cocos or Christmas Islands and Vatican City the code matches
+  landlines only, their mobiles counting as `FI`, `NO`, `AU` or `IT`, and some Isle of Man mobiles count as
+  `GB`: ask the user whether that neighbour's callers may join the tab.
+- **Language.** On ElevenLabs and GPT-Live every tab language must already be the agent's `language` or in
+  its `secondaryLanguages`: add it there in the same config. On Deepgram the tab opens in its own language
+  without `secondaryLanguages` (the tab's call stays in that language), and a few languages are out
+  (schema §13). A GPT-Live agent whose `language` is `multi` cannot have tabs until it gets a concrete
+  language: `multi` stands alone, so the tab's language cannot join `secondaryLanguages`.
+- **Greeting.** Write each tab's `greeting` yourself: the Default's greeting, said in the tab's language,
+  with the same business name and the same offer — never new content, and never left empty (an empty one
+  does not fall back to the Default's). The greeting is spoken verbatim, so it is the one text that must be
+  in the tab's language.
+- **Voice.** A voice that speaks the tab's language natively sounds best; on ElevenLabs and Deepgram the save
+  only warns when the voice is not verified for it. On GPT-Live give the tab a GPT-Live voice (schema §12), as
+  the agent has, one that speaks the tab's language and the others its callers may switch to: the call
+  switches only among those. A library voice saves too, but the call then falls back to a GPT-Live voice and
+  stays in the tab's language. Keep the persona the prompt names: if `goalPrompt` gives the agent a name, pick
+  a voice that fits it in every tab. Advise the user to choose each tab's voice in the dashboard voice picker,
+  as for the Default.
+- **Language instructions** (`languageInstructions`, per tab and top-level) say **how to sound in that
+  language**: formality, how to address people, tone, grammar points. Never the task, the facts or the
+  flow: those stay in `goalPrompt`, written once. Write them as instructions, not as sample lines, and
+  never scope them to the language yourself: the platform does. Author them only when the language needs
+  something the prompt does not already say; omit the key otherwise.
+- **Editing an agent with tabs:** when the save changes the tabs, or in a full document (offline or a create),
+  send every stored tab back unless the user asked to remove it (a sent list replaces the stored one, so a tab
+  left out is deleted). When a save changes `provider`, `language`, `secondaryLanguages` or the Default
+  `greeting`, re-check every stored tab and send the updated list in the same save (`generator-contract.md`
+  *Connected mode*). A connected update that leaves all of these alone omits `countryOverrides`, which keeps
+  the stored tabs.
 
 ---
 
@@ -521,6 +571,7 @@ Run a generated config against this before presenting it:
 | 28 | `tone`/`verbosity` emitted **only when the use case wants a non-default**, every label from the closed set — otherwise the keys are absent and the platform default applies (§2.1) |
 | 29 | `dialTime` (outbound only) is `0` or **≤ 90 s** — 91–120 passes validation but the call is refused when it's dispatched (§9) |
 | 30 | **Connected:** the update was built on a **fresh `cloudtalk_get_voice_agent` read in this turn**, not assembled from the conversation, and sends only the changed fields, each changed collection or `elevenLabsSettings` in full (`generator-contract.md` *Connected mode*) |
+| 31 | **Country tabs** (when present, §5): countries the user gave, uppercase and each in one tab; each tab's `language` is in the agent's languages (ElevenLabs and GPT-Live); each `greeting` is the Default's greeting in the tab's language with the same business name; each voice speaks the tab's language and fits the persona (a GPT-Live voice on GPT-Live); `languageInstructions` cover only how to sound, never the task; on an edit that changes the tabs, or in a full document (offline or a create), every stored tab sent back except one the user asked to remove, and a connected update that leaves the tabs alone omits `countryOverrides` |
 
 ---
 

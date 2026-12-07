@@ -75,14 +75,14 @@ say so and offer the nearest supported path, never fake it:
 | File | Read it for |
 |---|---|
 | `generator-contract.md` | **Start here.** Emit policy: per-tier rules, the reference decision tree (reuse / fetch / substitute / ask / omit), the connected-mode write contract, output shape. |
-| `schema.md` | Field shapes, enums, dependency rules (§3), choosing provider/LLM and `optimizedSettings` (§5), `elevenLabsSettings` (§10), `tone`/`verbosity` (§11), `openaiSettings` (§12). |
+| `schema.md` | Field shapes, enums, dependency rules (§3), choosing provider/LLM and `optimizedSettings` (§5), `elevenLabsSettings` (§10), `tone`/`verbosity` (§11), `openaiSettings` (§12), country tabs and `languageInstructions` (§13). |
 | `fields.json` | Machine spine — every field's `authoring` tier. The validator keys off it. |
-| `behavioral-guidance.md` | What makes a config *perform*: prompt architecture (§2), hangup (§4), language (§5), numeric settings (§7a-bis), overriding platform choices (§9), the §8 self-check. |
+| `behavioral-guidance.md` | What makes a config *perform*: prompt architecture (§2), hangup (§4), language and country tabs (§5), numeric settings (§7a-bis), overriding platform choices (§9), the §8 self-check. |
 | `referenced-resources.md` | **Only when a referenced feature is requested** — what each resource is, how to wire its ID, connected and Dashboard paths. |
 | `mcp-tools.md` | Connected mode only — the tool surface, write-safety rules, and what has no tool yet (with workarounds). |
 | `variables.md` | Whenever a `{{variable}}` is in play — what resolves, when, and the silent empty-string trap. |
 | `practice-call.md` | After a save, or whenever the user wants to try the agent: a practice call in chat that any app can run (the user plays the caller), its plain-words score, and the replay's caller cards. |
-| `examples/` (E1–E12) | Few-shots. **E1** (ElevenLabs, switched-off transfer) and **E6** (Deepgram via `en-US`) are the save-ready archetypes; **E3** is the explicit-Call-Flow exception, with an `allowedValues` routing signal; **E4** adds a `toolCall` scenario and an `extractData` webhook; **E7** adds `takeMessage`; **E8** shows `tone`/`verbosity` + ElevenLabs tuning; **E9** scaffolds a group transfer as a disabled draft (`destination: "group"`, id/extension omitted — completed in the dashboard) + `sendSms`; **E10** is appointment booking + a `booking_confirmed` SMS; **E11** books a Cal.com or Calendly event type (`eventTypeRef` instead of `calendarId`); **E12** transfers out-of-hours emergencies to an outside number (`destination: "external"`). Only **E2** exits `1`, deliberately (the both-directions failover gate). |
+| `examples/` (E1–E12) | Few-shots. **E1** (ElevenLabs, switched-off transfer) and **E6** (Deepgram via `en-US`) are the save-ready archetypes; **E3** is the explicit-Call-Flow exception, with an `allowedValues` routing signal; **E4** adds a `toolCall` scenario and an `extractData` webhook; **E5** is multilingual with country tabs (`countryOverrides`) for German and French callers; **E7** adds `takeMessage`; **E8** shows `tone`/`verbosity` + ElevenLabs tuning; **E9** scaffolds a group transfer as a disabled draft (`destination: "group"`, id/extension omitted — completed in the dashboard) + `sendSms`; **E10** is appointment booking + a `booking_confirmed` SMS; **E11** books a Cal.com or Calendly event type (`eventTypeRef` instead of `calendarId`); **E12** transfers out-of-hours emergencies to an outside number (`destination: "external"`). Only **E2** exits `1`, deliberately (the both-directions failover gate). |
 
 ## Workflow — follow in order
 
@@ -118,11 +118,28 @@ say so and offer the nearest supported path, never fake it:
 >       as the failover, and explain it once: *"It needs a backup phone number on file even though it only
 >       answers calls. I used the one ending 123; callers never hear it."* Offline, reuse the pasted values
 >       when complete, else it is a setup step in the status line
-> - [ ] primary `language` (+ any `secondaryLanguages`)
+> - [ ] primary `language` (+ any `secondaryLanguages`), and whether callers from some countries get their
+>       own tab (below)
 > - [ ] the data to collect **and** every use-case-specific need you identified (KB, calendar, transfer
 >       target, callee variables) — each one present, or omitted on purpose with the user told
 > - [ ] real IDs for any **explicitly requested** referenced feature — fetched, supplied, or else a
 >       zero-touch substitute, a switched-off skill (transfers), or omit-and-instruct
+
+**Per-country greetings and voices (country tabs) — `behavioral-guidance.md` §5, `schema.md` §13.** Once the
+language is settled, offer tabs in one line of the intake batch when one number serves callers from several
+countries: callers from a listed country hear the greeting in their own language, in a voice that speaks it,
+with language instructions for formality and forms of address; every other call gets the Default. On
+ElevenLabs the agent stays multilingual; on GPT-Live a call, on a tab or the Default, switches only among its
+opening language and those its voice speaks (`schema.md` §12), whatever `secondaryLanguages` holds; on
+Deepgram a tab's call stays in the tab's language, and calls on the Default work as before (on `multi` they
+still follow the caller). Skip the offer for a single-country agent. The countries, and the language each
+gets, are the user's to give. Author each tab yourself: the Default's greeting in the tab's language, a voice
+that speaks it (a GPT-Live voice on GPT-Live), `languageInstructions` only for how to sound (never the task),
+and on ElevenLabs or GPT-Live the tab's language in the agent's languages. Editing an agent that has tabs:
+when the save changes the tabs, or in a full document (offline or a create), send every stored tab back except
+one the user asked to remove. A save that changes `provider`, `language`, `secondaryLanguages` or the Default
+`greeting` re-checks every stored tab (`generator-contract.md` *Connected mode*); a connected update that
+leaves all of these alone omits `countryOverrides`.
 
 ### 2 · Choose provider & LLM, and emit both — `schema.md` §5
 
@@ -311,11 +328,16 @@ ids, field names or tool names.
    `changed_fields` when it carries them, in the dashboard's words; an older server's result doesn't, so
    then your before/after list), anything the platform flagged in plain words, what is left to set up, and
    the dashboard link. Report a refused save as not saved, with the reason in plain words.
-5. **Offer "Undo this change":** one approved save that writes back the earlier values of exactly the
-   fields this save changed, from the kept read (a changed collection goes back whole, as it was). Before
-   undoing, read the agent fresh; if one of those fields changed since your save, say which and ask
-   first. An undo unlinks a knowledge base it added but can't delete it (dashboard only). A new agent
-   can't be undone here: say it can be switched off or deleted in the dashboard.
+5. **Offer "Undo this change":** one approved save that writes back the earlier values of exactly the fields
+   this save changed, from the kept read (a changed collection goes back whole, as it was). A list or text
+   field the kept read does not have, like `countryOverrides` or `languageInstructions` on an agent that had
+   none, goes back as `[]` or `""`: leaving it out keeps the new value. An object or a number it does not
+   have, like `openaiSettings` or `failoverOutboundNumberId`, has no empty value to send (never `null`): leave
+   it out, since neither is read once the fields it serves are back (`openaiSettings` only on GPT-Live, the
+   failover number only with Automatic outbound). Before undoing, read the agent fresh; if one of those fields
+   changed since your save, say which and ask first. An undo unlinks a knowledge base it added but can't
+   delete it (dashboard only). A new agent can't be undone here: say it can be switched off or deleted in the
+   dashboard.
 6. **End with one next step:** *"Want me to check it's ready to go live? That includes a practice call you
    can do right here."* (the `voice-agent-checkup` skill; the practice call is `practice-call.md`). If they
    would rather place a real test call, ask them to stay on at least 30 seconds, then read it with
@@ -370,13 +392,13 @@ The write's structured result replaces the paste-and-see smoke test.
   stored agent, so a field you leave out keeps its stored value (`knowledgeBaseIds`,
   `optimizeStreamingLatency`, `provider` and `llm` included). A field you send replaces the stored one
   whole, so a changed collection (`skills`, `scenarios`, `guardrails`, `secondaryLanguages`,
-  `knowledgeBaseIds`) or `elevenLabsSettings` goes in complete, as read and then edited. Don't send the
-  whole document back: it would overwrite anything changed in the dashboard since your read. (A full
-  document is still the rule offline and for a create: `generator-contract.md` *Connected mode*.) Keep that
-  read in the conversation for the undo (step 10). Each write acts on its first call and the app asks the
-  user to approve it: **show the before/after, and write only what the user asked for.** (An older
-  server answers a write with `confirmation_required` and a preview instead: show it, and call again with
-  `"confirm": true` only once the user agrees.)
+  `knowledgeBaseIds`, `countryOverrides`) or `elevenLabsSettings` goes in complete, as read and then
+  edited. Don't send the whole document back: it would overwrite anything changed in the dashboard since
+  your read. (A full document is still the rule offline and for a create: `generator-contract.md`
+  *Connected mode*.) Keep that read in the conversation for the undo (step 10). Each write acts on its
+  first call and the app asks the user to approve it: **show the before/after, and write only what the
+  user asked for.** (An older server answers a write with `confirmation_required` and a preview instead:
+  show it, and call again with `"confirm": true` only once the user agrees.)
 - **Outbound number — complete it; the FE-faithful path is Automatic (`1`) + a real owned failover.**
   `defaultOutboundNumberId` **defaults to `1` (Automatic), exactly as the dashboard seeds it.** With `1`,
   `failoverOutboundNumberId` is **required in BOTH directions** and must be a real owned ID — the save `400`s

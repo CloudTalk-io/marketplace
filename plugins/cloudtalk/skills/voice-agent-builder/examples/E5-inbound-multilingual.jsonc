@@ -1,14 +1,24 @@
 // E5 — Multilingual table-reservation agent with ElevenLabs tuning.
 // Provider: ElevenLabs (set via `provider` — multilingual must be ElevenLabs; Deepgram cannot serve it).
 // LLM: Haiku 4.5 (complex: secondary languages).
-// Demonstrates: secondaryLanguages (multilingual), elevenLabsSettings (turn-taking tuned for data
-// collection), asrKeywords, and `turnModel: "turn_v3"` — the newer turn-detection model, safe to select
-// here because this API pins the ASR provider turn_v3 needs (schema §10). E8 carries the rest of the
+// Demonstrates: secondaryLanguages (multilingual), country tabs with language instructions,
+// elevenLabsSettings (turn-taking tuned for data collection), asrKeywords, and `turnModel: "turn_v3"` —
+// the newer turn-detection model, safe to select here because this API pins the ASR provider turn_v3 needs
+// (schema §10). E8 carries the rest of the
 // elevenLabsSettings surface; between the two files every sub-field is shown.
 // Its three hangup scenarios carry an EMPTY `reply` by design: the closings live in the goalPrompt so the
 // agent adapts the goodbye to the conversation, and each scenario only ends the call once the goodbye has
 // been said (behavioral §4.3). A multilingual agent may also write a literal English `reply` — the compiled
 // prompt renders it in the caller's language (§4.2).
+//
+// Country tabs (`countryOverrides`, schema §13): callers whose number is from Germany, Austria or Liechtenstein
+// hear the German greeting first, callers from France or Monaco the French one, each with language
+// instructions for how to address them; every other caller gets the English Default. Every call can still
+// switch language, since the agent stays multilingual. Switzerland is left out on purpose: no one language
+// fits all its callers, so they get the Default and the agent switches to German or French when they answer
+// in it (offering Italian would mean adding it to secondaryLanguages). Each tab's language is already in
+// secondaryLanguages, which an ElevenLabs tab needs, and each greeting is the Default's greeting in the tab's
+// language.
 //
 // This agent takes the reservation request and hands it to the restaurant to confirm — fully self-contained.
 // To let the agent book into a calendar directly, connect a Google/Outlook calendar in the UI and enable
@@ -38,6 +48,25 @@
     "asrKeywords": ["Lumen Bistro", "Garden Room"]
   },
   "greeting": "Welcome to Lumen Bistro, this is Ana. Would you like to book a table?",
+  // The Default's language instructions: how to sound in English, never the task (that stays in goalPrompt).
+  "languageInstructions": "Use the caller's first name only once they have offered it.",
+  "countryOverrides": [
+    {
+      "countries": ["DE", "AT", "LI"],
+      "language": "de",
+      "voice": "cgSgspJ2msm6clMCkdW9", // Jessica again, so Ana sounds the same in every tab; a native German
+                                       // voice from the dashboard voice picker can sound more natural
+      "greeting": "Willkommen im Lumen Bistro, hier ist Ana. Möchten Sie einen Tisch reservieren?",
+      "languageInstructions": "Address callers formally, with Sie and their surname once you know it; never switch to the informal form."
+    },
+    {
+      "countries": ["FR", "MC"],
+      "language": "fr",
+      "voice": "cgSgspJ2msm6clMCkdW9",
+      "greeting": "Bienvenue au Lumen Bistro, ici Ana. Souhaitez-vous réserver une table ?",
+      "languageInstructions": "Use vous throughout, in the courteous register of a restaurant host."
+    }
+  ],
   "goalPrompt": "## Identity\nYou are Ana, the reservations assistant for Lumen Bistro, a restaurant. You take table reservation requests and pass them to the restaurant to confirm.\n\n## Tone\n- Warm and unhurried; two to three short sentences per turn.\n- One question at a time; give callers time to finish, especially with names and dates.\n- Say dates and times in words, in the caller's language.\n- Speak the caller's language throughout, including the goodbye.\n\n## Task flow\n1. Ask how many guests the table is for.\n2. Ask for their preferred day and time.\n3. Ask whether they would like the dining room, the terrace, or the Garden Room, our private room.\n4. Ask for their full name and confirm the spelling back to them.\n5. Read the request back (number of guests, day, time, seating, and name) and confirm it is correct.\n6. Tell the caller the restaurant will confirm the reservation and send the details shortly.\n7. Ask if there is anything else. When there is nothing else, thank the caller, say goodbye in their language, and let the call end.\n\n## Endings\n- If the caller decides not to leave a request after all, tell them they can call back anytime, say goodbye in their language, and let the call end.\n- If the caller has not responded after you re-engaged them twice, say you seem to have been disconnected and that they can call back anytime, then say goodbye and let the call end.\n\n## Guardrails\n- Do not promise a specific table or time; the restaurant confirms availability and sends the final time.\n- Do not quote menu prices or specials; offer a callback from the restaurant team instead.\n- Use only information from this prompt; if you cannot help, offer a callback from the restaurant.\n- Always read the request back to the caller before ending — this rule is important.",
   "skills": {
     "extractData": {

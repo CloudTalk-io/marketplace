@@ -78,6 +78,8 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `startSpeakingFirst` | generate | bool | ✅ | **must be `true` when inbound** (platform-enforced) | Gates `greeting`. Author-supplied in Expert Mode and respected; the wizard derives it as `!!greeting`, but that's the wizard path, not Expert Mode (§ greeting note). |
 | `goalPrompt` | generate | string | ✅ | non-empty | The agent's core behavioral instructions. Can be substantial — a soft target of up to ~250 words (behavioral §2.1); only a genuinely empty or one-line prompt is flagged as thin. |
 | `greeting` | generate | string | ❌ (recommended) | — | Spoken **verbatim** as the first line (§ greeting note). |
+| `languageInstructions` | generate | string | ❌ | plain text, ≤ 2000 characters; `""` clears; omitted/`null` keeps the stored text | How the agent sounds in its own language on calls no country tab claims: formality, forms of address, tone. Never the task (§13). |
+| `countryOverrides` | generate | object[] | ❌ | ≤ 25 country tabs (§13); `[]` clears; omitted/`null` keeps the stored tabs | Country tabs: callers from a listed country get the tab's language, voice and greeting (§13). |
 | `skills` | (per-skill) | object | ❌ | see §6 | Structured capabilities; tags vary by skill. |
 | `scenarios` | generate¹ | array | ❌ | see §7 | ¹`action` sub-value changes the tag (§7). |
 | `guardrails` | generate | array | ❌ | see §7 | Condition → safe reply. |
@@ -141,6 +143,14 @@ never rely on the runtime fallback.
 9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
 10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} (§12).
 11. Skill / scenario rules — §6 / §7.
+12. Country tabs (`countryOverrides`, §13): at most 25 tabs; each lists 1–250 countries from the §13 list,
+    uppercase, and each country in one tab only; `language` and `voice` are required and `multi` is never a
+    tab language. **ElevenLabs and GPT-Live:** a tab's `language` is one the provider serves and the agent's
+    `language` or in `secondaryLanguages` (case-insensitive), so removing a secondary language a tab uses fails
+    the save. **Deepgram:** a tab's `language` is one Deepgram serves except `ca`, `et`, `lt`, `lv` and `th`,
+    and it never goes into `secondaryLanguages` (rule 7). On GPT-Live a tab's `voice` may also be a GPT-Live
+    voice (§12). A tab's `greeting` and `languageInstructions`, and the top-level `languageInstructions`, are
+    at most 2000 characters.
 
 > The only *structural* validation on the outbound number is rules 1–2 — nothing here checks that the
 > number ID is one your company owns. An unowned ID is a hard `400` at save with a clear error naming the
@@ -871,7 +881,13 @@ unknown-key checks run on every provider.
 - **`voice`** — one of 31: `alloy`, `ash`, `ballad`, `beacon`, `bossa`, `brise`, `cedar`, `cinder`,
   `coral`, `delta`, `echo`, `flitz`, `gleam`, `harema`, `juni`, `marin`, `meridian`, `nira`, `noeul`,
   `nuri`, `quartz`, `ripple`, `sage`, `shida`, `shimmer`, `sillage`, `stone`, `tempo`, `verse`,
-  `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`).
+  `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`). Each voice
+  comes with the languages its dashboard voice picker plays it in, and a call, on a country tab or the
+  Default, switches only among its opening language and its voice's (§13). English, Spanish and German:
+  `alloy`, `ash`, `ballad`, `beacon`, `cedar`, `cinder`, `coral`, `delta`, `echo`, `gleam`, `marin`,
+  `meridian`, `quartz`, `ripple`, `sage`, `shimmer`, `stone`, `verse`, `vesper`, `willow`. English, Spanish,
+  German and Portuguese: `bossa`, `tempo`. French only: `brise`, `sillage`. German only: `flitz`, `juni`,
+  `nuri`. Japanese only: `harema`, `shida`. Hindi only: `nira`. Korean only: `noeul`.
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
 - No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
@@ -880,3 +896,90 @@ unknown-key checks run on every provider.
 - **Preserve-on-omit at the object level:** omit the object → the stored block is kept (a create fills
   `cedar` / `low`), so an absent block says nothing about the agent's voice; send it → it replaces the
   stored one, a key left out running with its default.
+
+---
+
+## 13. `countryOverrides` and `languageInstructions` — country tabs
+
+The top-level `language`, `voice`, `greeting` and `languageInstructions` are the **Default**: every call no
+tab claims. A **country tab** (one entry of `countryOverrides`) gives the calls of the countries it lists
+their own opening language, voice and greeting, plus language instructions. On ElevenLabs the agent stays
+multilingual: a tab's call still answers in any of the agent's languages when the caller switches. On
+GPT-Live a call, on a tab or the Default, switches only among its opening language and its voice's languages
+(§12); `secondaryLanguages` does not widen it. On Deepgram a tab's call stays in the tab's language; calls on
+the Default work as before, so on `multi` they still follow the caller.
+
+```json
+"countryOverrides": [
+  {
+    "countries": ["DE", "AT"],
+    "language": "de",
+    "voice": "<voice ID that speaks German>",
+    "greeting": "<the Default's greeting, written in German>",
+    "languageInstructions": "<how to sound in German: formality, forms of address>"
+  }
+],
+"languageInstructions": "<how to sound in the Default's language>"
+```
+
+**Which calls a tab gets.** The other party's phone number decides: the caller's on an inbound call, the
+number called on an outbound one. The tab that lists the number's country applies; a withheld or
+unrecognised number, or a country no tab lists, gets the Default. A territory with its own code is that
+code, not its country's: Puerto Rico is `PR`, not `US`; Réunion and Guadeloupe are `RE` and `GP`, not `FR`;
+Jersey, Guernsey and the Isle of Man are `JE`, `GG` and `IM`, not `GB`. List them in the tab when their
+callers should get it. A few codes work differently. `EH` is accepted but matches no call, since Western
+Sahara numbers count as Morocco, so list `MA`. Saint-Martin (`MF`), Saint-Barthélemy (`BL`) and Guadeloupe
+(`GP`) share their numbers, every mobile counting as `GP` and a landline as one of the three by its range, so
+list `GP`, `BL` and `MF` together for callers from any of them. `AX`, `SJ`, `CC`, `CX` and `VA` match
+landlines only: their mobiles count as `FI`, `NO`, `AU`, `AU` and `IT`; on the Isle of Man (`IM`), mobiles
+starting 07924 count as `GB`. Listing that neighbour covers them, but takes all of its callers too, so ask the
+user. The validator warns about all of these.
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| `countries` | string[] | ✅ | 1–250 codes from the list below, uppercase (`GB`, never `gb` or `UK`). Each country in **one** tab only, across all tabs. |
+| `language` | string | ✅ | The tab's opening language, never `multi`. **ElevenLabs and GPT-Live:** a language the provider serves (§4.3) that is the agent's `language` or one of its `secondaryLanguages`: add it there first. **Deepgram:** a Deepgram language (§4.3) other than `ca`, `et`, `lt`, `lv` and `th`, which the voices that speak Deepgram calls do not cover; Deepgram takes no `secondaryLanguages` (§3.7). |
+| `voice` | string | ✅ | A voice ID from the library (§4.4), like the top-level `voice`. Pick one that speaks the tab's language. **GPT-Live:** a GPT-Live voice (§12), which no other provider accepts; the tab's calls switch only among the tab's language and the voice's, so pick one that speaks the tab's language and the others its callers may use. A library voice saves too, but the call then falls back to a GPT-Live voice and stays in the tab's language. |
+| `greeting` | string | ❌ (always author it) | Spoken verbatim, so write it in the tab's language; `{{variables}}` allowed. Empty: an inbound call hears a generic opening in the tab's language and an outbound call starts silent. It never falls back to the Default's `greeting`. |
+| `languageInstructions` | string | ❌ | Plain text, `{{variables}}` allowed. Omit it when empty. |
+
+**Limits:** at most **25** tabs per agent, at most **250** countries per tab, and at most **2000**
+characters for a tab's `greeting`, a tab's `languageInstructions` and the top-level `languageInstructions`.
+
+**`languageInstructions` is never the goal.** `goalPrompt` says what the agent does; language instructions
+say how it sounds in one language: formality, forms of address, tone, grammar. The platform scopes them to
+their language: write the instructions themselves, never a lead-in naming the language. The top-level one applies to the
+Default's calls and is accepted with or without tabs.
+
+**Saving.** Both fields keep their stored value when omitted or `null`. `[]` clears every tab and `""`
+clears the Default's language instructions; a sent `countryOverrides` **replaces** the stored tabs
+wholesale: send every tab you keep, and a tab left out is deleted. A broken tab refuses the whole save with a `422`, at the
+tab's path (`countryOverrides[1].countries[0]`):
+
+| Code | When |
+|---|---|
+| `OVERRIDE_LIMIT_EXCEEDED` | more than 25 tabs (then no tab is checked), more than 250 countries in one, or a text over 2000 characters |
+| `OVERRIDE_COUNTRIES_REQUIRED` | a tab with no country |
+| `OVERRIDE_COUNTRY_INVALID` | a code outside the list below |
+| `OVERRIDE_COUNTRY_DUPLICATE` | a country listed a second time, in the same tab or another |
+| `REQUIRED_FIELD_MISSING` | an empty `language` or `voice` |
+| `LANGUAGE_NOT_SUPPORTED` | `multi`, or a language the provider cannot open a tab in |
+| `OVERRIDE_LANGUAGE_NOT_IN_REPERTOIRE` | ElevenLabs and GPT-Live: a tab language that is neither `language` nor in `secondaryLanguages` |
+| `VOICE_NOT_FOUND` | a voice outside the library; on GPT-Live a GPT-Live voice passes too |
+
+On ElevenLabs and Deepgram the save also **warns**, without refusing, when a tab's voice is not verified for
+the tab's language (`OVERRIDE_VOICE_LANGUAGE_MISMATCH`): it may speak it with an accent or lower quality.
+Pick another voice in the dashboard voice picker, or try the agent first.
+
+**Countries** (245 codes: the ISO 3166-1 alpha-2 codes that have phone numbering, plus `AC` Ascension,
+`TA` Tristan da Cunha and `XK` Kosovo):
+`AC, AD, AE, AF, AG, AI, AL, AM, AO, AR, AS, AT, AU, AW, AX, AZ, BA, BB, BD, BE, BF, BG, BH, BI, BJ, BL,
+  BM, BN, BO, BQ, BR, BS, BT, BW, BY, BZ, CA, CC, CD, CF, CG, CH, CI, CK, CL, CM, CN, CO, CR, CU, CV, CW,
+  CX, CY, CZ, DE, DJ, DK, DM, DO, DZ, EC, EE, EG, EH, ER, ES, ET, FI, FJ, FK, FM, FO, FR, GA, GB, GD, GE,
+  GF, GG, GH, GI, GL, GM, GN, GP, GQ, GR, GT, GU, GW, GY, HK, HN, HR, HT, HU, ID, IE, IL, IM, IN, IO, IQ,
+  IR, IS, IT, JE, JM, JO, JP, KE, KG, KH, KI, KM, KN, KP, KR, KW, KY, KZ, LA, LB, LC, LI, LK, LR, LS, LT,
+  LU, LV, LY, MA, MC, MD, ME, MF, MG, MH, MK, ML, MM, MN, MO, MP, MQ, MR, MS, MT, MU, MV, MW, MX, MY, MZ,
+  NA, NC, NE, NF, NG, NI, NL, NO, NP, NR, NU, NZ, OM, PA, PE, PF, PG, PH, PK, PL, PM, PR, PS, PT, PW, PY,
+  QA, RE, RO, RS, RU, RW, SA, SB, SC, SD, SE, SG, SH, SI, SJ, SK, SL, SM, SN, SO, SR, SS, ST, SV, SX, SY,
+  SZ, TA, TC, TD, TG, TH, TJ, TK, TL, TM, TN, TO, TR, TT, TV, TW, TZ, UA, UG, US, UY, UZ, VA, VC, VE, VG,
+  VI, VN, VU, WF, WS, XK, YE, YT, ZA, ZM, ZW`
