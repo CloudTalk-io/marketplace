@@ -65,6 +65,15 @@ PLAIN_LANG_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 DEEPGRAM_EXCLUSIVE_LANGS = {c for c in DEEPGRAM_LANGS if c.lower() not in ELEVENLABS_LANGS}
 # Regional codes that are distinct languages, never served through their base code (`zh`).
 UNMAPPABLE_LANG_VARIANTS = {"zh-tw", "zh-hant", "zh-hk"}
+OPENAI_PROVIDER = "openai-gpt-live-1"
+# schema.md §4.3 — OpenAI publishes no language list, so GPT-Live serves `multi` plus the Deepgram and
+# ElevenLabs lists, de-duplicated case-insensitively.
+OPENAI_LANGS = {"multi"} | DEEPGRAM_LANGS | {
+    c for c in ELEVENLABS_LANGS if c.lower() not in {d.lower() for d in DEEPGRAM_LANGS}}
+PROVIDER_LANGS = {"elevenlabs": ELEVENLABS_LANGS, "deepgram": DEEPGRAM_LANGS, OPENAI_PROVIDER: OPENAI_LANGS}
+# schema.md §2 — the retired GPT-Live id: a read renames it, so only an old export or a pasted config
+# carries it; a save refuses it.
+RETIRED_PROVIDER_IDS = {"openai": OPENAI_PROVIDER}
 
 # schema.md §4.2 — canonical LLM IDs offered per provider (the only valid `llm` values).
 ELEVENLABS_MODELS = {
@@ -72,17 +81,26 @@ ELEVENLABS_MODELS = {
     "openai - gpt-4.1-nano", "openai - gpt-5", "openai - gpt-5-mini", "openai - gpt-5-nano",
     "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.4-mini",
     "openai - gpt-5.4-nano", "openai - gpt-5.5", "anthropic - claude-haiku-4-5",
-    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "google - gemini-2.5-flash",
+    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "anthropic - claude-sonnet-5",
+    "anthropic - claude-sonnet-5-5", "google - gemini-2.5-flash",
     "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
-    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.6-flash",
-    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.5-flash-lite",
+    "google - gemini-3.6-flash", "google - gemini-3.8-flash",
+    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b", "deepseek - deepseek-v41-flash",
+    "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
 }
 DEEPGRAM_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
     "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
     "openai - gpt-5.4-nano", "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash",
     "google - gemini-3-flash-preview", "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash",
+    "openai - gpt-5.6-luna",
 }
+OPENAI_MODELS = {
+    "openai - gpt-5.4", "openai - gpt-5.4-mini", "openai - gpt-5.5", "openai - gpt-5.6-luna",
+    "openai - gpt-5.6-terra", "openai - gpt-6-astra",
+}
+PROVIDER_MODELS = {"elevenlabs": ELEVENLABS_MODELS, "deepgram": DEEPGRAM_MODELS, OPENAI_PROVIDER: OPENAI_MODELS}
 # schema.md §4.2 — legacy aliases: accepted on input but normalized to a canonical ID on save.
 LEGACY_LLM_ALIASES = {
     "open_ai - gpt-4.1-2025-04-14": "openai - gpt-4.1",
@@ -110,6 +128,15 @@ NATIVE_LLM_MASKS = {
 KNOWN_VOICE_IDS = {
     "cgSgspJ2msm6clMCkdW9", "IKne3meq5aSn9XLyUdCD", "cjVigY5qzO86Huf0OWal", "iP95p4xoKVk53GoZ742B",
 }
+# schema.md §12 — GPT-Live's own voices and reasoning efforts (openaiSettings). A GPT-Live voice is a name,
+# never a voice-library ID.
+OPENAI_VOICES = {
+    "alloy", "ash", "ballad", "beacon", "bossa", "brise", "cedar", "cinder", "coral", "delta", "echo",
+    "flitz", "gleam", "harema", "juni", "marin", "meridian", "nira", "noeul", "nuri", "quartz", "ripple",
+    "sage", "shida", "shimmer", "sillage", "stone", "tempo", "verse", "vesper", "willow",
+}
+OPENAI_REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh"}
+OPENAI_SETTING_ENUMS = {"voice": OPENAI_VOICES, "reasoningEffort": OPENAI_REASONING_EFFORTS}
 
 PROPERTY_TYPES = {"STRING", "NUMBER", "BOOLEAN", "ARRAY"}      # schema.md §6.3 (UPPERCASE)
 # schema.md §6.3 — allowed values of an extractData property, mirroring voice-agent-api's limits. The
@@ -190,7 +217,7 @@ HEX_SENTINEL_RE = re.compile(r"^0{18,23}[0-9a-fA-F]{1,6}$")     # 24-hex startin
 SKILL_SUBKEY_RE = re.compile(r"^skills\.(?P<skill>[A-Za-z]+)(?:\[\])?\.(?P<key>[A-Za-z][A-Za-z0-9]*)$")
 
 # WARN codes where the backend refuses the save outright.
-SAVE_REFUSED_CODES = {"outbound-automatic-no-failover", "transfer-no-rules"}
+SAVE_REFUSED_CODES = {"outbound-automatic-no-failover", "transfer-no-rules", "retired-provider-id"}
 # WARN codes that don't block the save on their own but keep "nothing else to wire" false until the user
 # confirms: a number id of 2 saves only when the company really owns number 2.
 CONFIRM_FIRST_CODES = {"outbound-leftover-default"}
@@ -198,7 +225,9 @@ CONFIRM_FIRST_CODES = {"outbound-leftover-default"}
 # the save-refusing wiring above, plus
 # `no-hangup` — that one saves fine, but the runtime then tells the agent it cannot end a call, which is
 # never a config worth pasting. Its severity stays WARN in the report; only this gate treats it as fatal.
-SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup"}
+# `voice-needs-provider-pin` too: with neither sent, the save refuses the config unless the stored agent
+# runs on GPT-Live, which this cannot see.
+SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin"}
 
 # The booking skill's event-type link and invite variable (the server's rules: an absolute https URL; a
 # dotted variable name or a contact.custom.<title> reference).
@@ -474,12 +503,22 @@ def validate(cfg, fields, rep):
     toplevel = {f["path"]: f for f in fields.get("topLevel", [])}
     forbidden = {f["path"]: f.get("reason", "") for f in fields.get("forbidden", [])}
     required = [p for p, f in toplevel.items() if f.get("required") is True]
+    sent_provider = effective(cfg, "provider")
+    provider_omitted = all(cfg.get(k) is None for k in ("provider", "providerOverride"))
+    if sent_provider == OPENAI_PROVIDER or provider_omitted:
+        required.remove("voice")
 
     # -- required fields -----------------------------------------------------
     for p in required:
         v = cfg.get(p)
         if v is None or (isinstance(v, str) and not v.strip()):
             rep.err("missing-required", p, "Required field is missing, null, or empty (schema §2).")
+    voice = cfg.get("voice")
+    if provider_omitted and (voice is None or (isinstance(voice, str) and not voice.strip())):
+        rep.warn("voice-needs-provider-pin", "provider",
+                 "No provider and no voice: a save keeps the agent's stored provider, and `voice` is required "
+                 "unless that one is %s. Send provider, and voice unless it is %s (schema §2/§5)."
+                 % (OPENAI_PROVIDER, OPENAI_PROVIDER))
 
     # -- unknown / legacy / forbidden top-level keys -------------------------
     # NOTE: an unrecognized key is an ERROR here because the /validate endpoint (and this validator, its
@@ -499,7 +538,8 @@ def validate(cfg, fields, rep):
                          "returns it: move its value to `%s`, then drop the alias (schema §2)."
                          % (alias_of, alias_of, alias_of, alias_of))
                 allowed = toplevel.get(alias_of, {}).get("enum")
-                if allowed and cfg[key] is not None and cfg[key] not in allowed:
+                if allowed and cfg[key] is not None and cfg[key] not in allowed \
+                        and not is_retired_provider(cfg[key]):
                     rep.err("bad-enum", key, "Value %r not in %s (schema §2)." % (cfg[key], allowed))
             else:
                 rep.info("retired-field", key,
@@ -550,8 +590,14 @@ def validate(cfg, fields, rep):
         # checked per element below, so a scalar membership test here would reject every valid list.
         if str(f.get("type", "")).endswith("[]"):
             continue
-        if cfg[p] not in f["enum"]:
+        if cfg[p] not in f["enum"] and not (p == "provider" and is_retired_provider(cfg[p])):
             rep.err("bad-enum", p, "Value %r not in %s (schema §2)." % (cfg[p], f["enum"]))
+    for key in ("provider", "providerOverride"):
+        retired = cfg.get(key)
+        if is_retired_provider(retired):
+            rep.warn("retired-provider-id", key,
+                     "%r is the retired id of %r: read as that here, but a save that sends it is refused. "
+                     "Emit %r (schema §2)." % (retired, RETIRED_PROVIDER_IDS[retired], RETIRED_PROVIDER_IDS[retired]))
 
     # -- numeric ranges ------------------------------------------------------
     for p, f in toplevel.items():
@@ -635,7 +681,6 @@ def validate(cfg, fields, rep):
 
     # -- provider / language / llm consistency (schema §4-5) -----------------
     provider = resolve_provider(cfg)
-    sent_provider = effective(cfg, "provider")
     for field in ("provider", "llm"):
         if not effective(cfg, field):
             rep.info("%s-unset" % field, field,
@@ -647,8 +692,8 @@ def validate(cfg, fields, rep):
         # since an edit keeps the stored provider, which this cannot see.
         if provider_serves_language(provider, code):
             return
-        if sent_provider in ("elevenlabs", "deepgram") or not any(
-                provider_serves_language(p, code) for p in ("elevenlabs", "deepgram")):
+        if sent_provider in PROVIDER_LANGS or not any(
+                provider_serves_language(p, code) for p in PROVIDER_LANGS):
             rep.err("language-not-supported", where,
                     "%r is not served by the provider (%s) — the save is refused with a 422 "
                     "LANGUAGE_NOT_SUPPORTED. Pick a language it serves, or a provider that serves this one "
@@ -669,20 +714,21 @@ def validate(cfg, fields, rep):
                     "Deepgram has no secondaryLanguages mode — the save keeps a Deepgram provider as sent and "
                     "the agent cannot serve the secondary languages (schema §3.7). Set provider: "
                     "'elevenlabs' or drop secondaryLanguages.")
-        elif effective(cfg, "provider") != "elevenlabs":
+        elif sent_provider not in ("elevenlabs", OPENAI_PROVIDER):
             rep.err("multilingual-needs-elevenlabs-pin", "provider",
-                    "secondaryLanguages is set — set provider: 'elevenlabs'. Multilingual requires ElevenLabs, "
-                    "and a save without a provider keeps the agent's stored one: a Deepgram agent would stay "
-                    "on Deepgram (schema §5).")
+                    "secondaryLanguages is set — set provider: 'elevenlabs'. Multilingual requires ElevenLabs "
+                    "(or GPT-Live on a GPT-Live agent), and a save without a provider keeps the agent's stored "
+                    "one: a Deepgram agent would stay on Deepgram (schema §5).")
     if cfg.get("knowledgeBaseIds"):
         if sent_provider == "deepgram":
             rep.warn("deepgram-knowledge-base", "provider",
                      "Deepgram cannot serve knowledge bases — the save keeps the provider as sent, but the "
                      "agent will not use them. Set provider: 'elevenlabs' (schema §5).")
-        elif sent_provider != "elevenlabs":
+        elif sent_provider not in ("elevenlabs", OPENAI_PROVIDER):
             rep.warn("kb-needs-elevenlabs-pin", "provider",
-                     "knowledgeBaseIds is set — a KB needs ElevenLabs; set provider: 'elevenlabs' explicitly. "
-                     "An omitted provider keeps the agent's stored one, which may be Deepgram (schema §5).")
+                     "knowledgeBaseIds is set — a KB needs ElevenLabs (or GPT-Live, which reads it only as "
+                     "inline text); set provider: 'elevenlabs' explicitly. An omitted provider keeps the "
+                     "agent's stored one, which may be Deepgram (schema §5).")
     if isinstance(sec, list):
         for i, code in enumerate(sec):
             if not isinstance(code, str):
@@ -690,20 +736,27 @@ def validate(cfg, fields, rep):
                         "Expected a language-code string, not %s (schema §4.3)." % type(code).__name__)
             else:
                 check_served(code, "secondaryLanguages[%d]" % i)
-        # A multilingual set takes only codes ElevenLabs lists exactly, the primary included (voice-agent-api
-        # `validateLanguageCombination`, whatever the provider): en-US or pt-BR cannot join it.
+        # A multilingual set takes only codes ElevenLabs lists exactly, the primary included, whatever the
+        # provider (GPT-Live's own list on a GPT-Live agent): en-US or pt-BR cannot join it on ElevenLabs,
+        # and `multi` is an agent's only language everywhere.
+        via = OPENAI_PROVIDER if sent_provider == OPENAI_PROVIDER else "elevenlabs"
+        via_name = "GPT-Live" if via == OPENAI_PROVIDER else "ElevenLabs"
         seen = set()
         entries = [("language", lang)] + [("secondaryLanguages[%d]" % i, c) for i, c in enumerate(sec)]
         for where, code in entries if sec else []:
             if not isinstance(code, str) or not code or code.lower() in seen:
                 continue
             seen.add(code.lower())
-            served_anywhere = any(provider_serves_language(p, code) for p in ("elevenlabs", "deepgram"))
-            if served_anywhere and not provider_lists_language("elevenlabs", code):
+            served_anywhere = any(provider_serves_language(p, code) for p in PROVIDER_LANGS)
+            if served_anywhere and (code.lower() == "multi" or not provider_lists_language(via, code)):
+                gpt_live_way_out = ""
+                if provider_omitted and code.lower() != "multi" and provider_lists_language(OPENAI_PROVIDER, code):
+                    gpt_live_way_out = "; an agent already on GPT-Live sends provider: %s" % OPENAI_PROVIDER
                 rep.err("multilingual-combination", where,
                         "%r cannot join a multilingual set — every code in it, the primary included, must be "
-                        "one ElevenLabs lists exactly, or the save is refused with a 422. Use the plain code "
-                        "(en-US → en, pt-BR → pt) (schema §4.3)." % code)
+                        "one %s lists exactly, and `multi` stands only alone, or the save is refused with a "
+                        "422. Use the plain code (en-US → en, pt-BR → pt)%s (schema §4.3)."
+                        % (code, via_name, gpt_live_way_out))
     elif sec is not None:
         rep.err("bad-type", "secondaryLanguages", "Expected a list of language codes (schema §3.7).")
 
@@ -722,12 +775,12 @@ def validate(cfg, fields, rep):
         elif llm in NATIVE_LLM_MASKS:
             rep.info("llm-native-mask", "llm",
                      "%r is Deepgram's native mask — accepted and normalized to %r on save; prefer the canonical ID (schema §4.2)." % (llm, canonical))
-        offered = ELEVENLABS_MODELS if provider == "elevenlabs" else DEEPGRAM_MODELS
-        if canonical not in (ELEVENLABS_MODELS | DEEPGRAM_MODELS):
+        offered = PROVIDER_MODELS[provider]
+        if canonical not in set().union(*PROVIDER_MODELS.values()):
             rep.err("llm-invalid", "llm",
                     "%r is not a model the API knows — the save is refused with a 422 LLM_OVERRIDE_INVALID. "
                     "Use a canonical ID from schema §4.2." % llm)
-        elif canonical not in offered and sent_provider in ("elevenlabs", "deepgram"):
+        elif canonical not in offered and sent_provider in PROVIDER_MODELS:
             rep.err("llm-provider-mismatch", "llm",
                     "%r is not offered by the provider (%s) — the save is refused with a 422 "
                     "LLM_OVERRIDE_NOT_AVAILABLE_FOR_PROVIDER (schema §4.2)." % (canonical, provider))
@@ -788,9 +841,17 @@ def validate(cfg, fields, rep):
             rep.warn("elevenlabs-settings-ignored", "elevenLabsSettings",
                      "The provider is %s — elevenLabsSettings is ignored (schema §10)." % provider)
 
+    validate_openai_settings(cfg, rep, sent_provider)
+
     # -- voice ---------------------------------------------------------------
-    voice = cfg.get("voice")
-    if isinstance(voice, str) and voice and voice not in KNOWN_VOICE_IDS:
+    if voice is not None and not isinstance(voice, str):
+        rep.err("bad-type", "voice", "Expected a voice ID string (schema §2).")
+    elif voice in OPENAI_VOICES:
+        rep.err("voice-not-in-library", "voice",
+                "%r is a GPT-Live voice, not a voice-library ID — the save refuses it (VOICE_NOT_FOUND). A "
+                "GPT-Live agent sets it as openaiSettings.voice; `voice` takes a library ID "
+                "(schema §4.4/§12)." % voice)
+    elif isinstance(voice, str) and voice and voice not in KNOWN_VOICE_IDS:
         rep.warn("voice-unknown", "voice",
                  "Voice ID is not in the documented default set (schema §4.4). Valid if it exists in the "
                  "voice library — pick from the dashboard voice picker for the full catalog — otherwise "
@@ -850,7 +911,7 @@ def validate(cfg, fields, rep):
 # ---------------------------------------------------------------------------
 def provider_lists_language(provider, code):
     """The provider's set holds `code` exactly (case-insensitive) — the bar a multilingual set must clear."""
-    langs = ELEVENLABS_LANGS if provider == "elevenlabs" else DEEPGRAM_LANGS
+    langs = PROVIDER_LANGS.get(provider, DEEPGRAM_LANGS)
     return isinstance(code, str) and code.lower() in {c.lower() for c in langs}
 
 
@@ -868,18 +929,58 @@ def provider_serves_language(provider, code):
 
 
 def effective(cfg, field):
-    """The value the API uses for `provider` / `llm`: a retired alias wins when both are sent."""
+    """The value the API uses for `provider` / `llm`: a retired alias wins when both are sent, and a retired
+    provider id reads as its current one."""
+    value = cfg.get(field)
     for key, alias_of in RETIRED_TOPLEVEL_KEYS.items():
         if alias_of == field and cfg.get(key):
-            return cfg[key]
-    return cfg.get(field)
+            value = cfg[key]
+            break
+    if field == "provider":
+        return RETIRED_PROVIDER_IDS.get(value, value) if isinstance(value, str) else None
+    return value
+
+
+def is_retired_provider(value):
+    return isinstance(value, str) and value in RETIRED_PROVIDER_IDS
+
+
+def validate_openai_settings(cfg, rep, sent_provider):
+    """schema.md §12 — the shape is checked on every provider, the values only on a GPT-Live agent, the
+    only one that reads the block. An absent block keeps the stored one, so nothing is assumed."""
+    if "openaiSettings" not in cfg:
+        return
+    settings = cfg["openaiSettings"]
+    if not isinstance(settings, dict):
+        rep.err("bad-type", "openaiSettings", "Expected an object {voice, reasoningEffort} (schema §12).")
+        return
+    for key, val in settings.items():
+        where = "openaiSettings.%s" % key
+        allowed = OPENAI_SETTING_ENUMS.get(key)
+        if allowed is None:
+            rep.err("unknown-field", where,
+                    "Not a documented openaiSettings field — the /validate endpoint (and this validator) reject "
+                    "unknown keys, including nested ones. Allowed: %s (schema §12)."
+                    % ", ".join(sorted(OPENAI_SETTING_ENUMS)))
+        elif not isinstance(val, str):
+            rep.err("bad-type", where, "Expected a string (schema §12).")
+        elif sent_provider == OPENAI_PROVIDER and val and val not in allowed:
+            rep.err("bad-enum", where, "%r is not one of %s — the save refuses it (schema §12)."
+                    % (val, sorted(allowed)))
+    if sent_provider in ("elevenlabs", "deepgram"):
+        rep.warn("openai-settings-ignored", "openaiSettings",
+                 "The provider is %s — openaiSettings is kept as sent but not read (schema §12)." % sent_provider)
+    elif not sent_provider:
+        rep.warn("openai-settings-needs-provider-pin", "provider",
+                 "openaiSettings is read only on an %s agent, and a save without a provider keeps the agent's "
+                 "stored one. Send provider (schema §5/§12)." % OPENAI_PROVIDER)
 
 
 def resolve_provider(cfg):
     """The config's `provider` (or its retired alias), else the decision tree a create fills it from
     (schema.md §5). On an update an omitted provider keeps the stored one, which this cannot see."""
     chosen = effective(cfg, "provider")
-    if chosen in ("elevenlabs", "deepgram"):
+    if chosen in PROVIDER_LANGS:
         return chosen
     if cfg.get("secondaryLanguages"):
         return "elevenlabs"
@@ -1742,9 +1843,12 @@ def print_human(rep, src_label):
     if save_refused:
         print("%s The warning above blocks the save — fix it before pasting (the message names the way out)."
               % glyph["WARN"])
-    elif save_blocked:
+    elif any(i.code == "no-hangup" for i in rep.issues):
         print("%s The warning above must be fixed before pasting — the config saves, but ships an agent "
               "that cannot end a call (the message names the way out)." % glyph["WARN"])
+    elif save_blocked:
+        print("%s The warning above must be fixed before pasting — send provider explicitly (the message "
+              "names the way out)." % glyph["WARN"])
 
     print("-" * 64)
     print("Summary: %d error(s), %d warning(s)." % (rep.n_errors, rep.n_warnings))

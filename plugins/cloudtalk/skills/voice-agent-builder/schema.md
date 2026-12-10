@@ -60,17 +60,18 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `defaultOutboundNumberId` | **environment** | int | ✅ | ≠ `0`. **`1` = Automatic**; **every other value, incl. `2`, is a literal company-owned number ID** (no "Random") | Required even for inbound. **Defaults to `1` (Automatic), exactly as the dashboard seeds it** — the save never auto-picks a number, so `1` needs a real owned `failoverOutboundNumberId` in both directions to complete it (§3, §8). Setting a real owned number id directly is the alternative — reuse the agent's value, fetch it (`cloudtalk_list_numbers`), or ask; never guess `2`. |
 | `failoverOutboundNumberId` | **environment** | int | ❌ | a real owned number ID — **omit the key only when `defaultOutboundNumberId` is a real non-`1` id; never `null`** | The number Automatic falls back to. **Required in BOTH directions whenever `defaultOutboundNumberId` is `1`** — the save `400`s without it and nothing self-heals (§3.2). |
 | `language` | generate | string | ✅ | a value from the **agent's provider's** set (§4.3) | Changing it never changes `provider` — set that with it (§5). |
-| `secondaryLanguages` | generate | string[] | ❌ | each provider-supported | Needs ElevenLabs + marks "complex"; **set `provider: "elevenlabs"`** when set (§5). |
+| `secondaryLanguages` | generate | string[] | ❌ | each provider-supported | Needs ElevenLabs + marks "complex"; **set `provider: "elevenlabs"`** when set (§5). An agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` and is checked against its own list (§4.3). |
 | `maxCallDuration` | generate | int | ✅ | minutes; **hard cap** — call is cut off when reached; no hard API cap, but keep it **≤ 120** (a value above that draws a recommendation warning, not a save refusal) | Required; the dashboard fills **30** if omitted (no 240 default). Set generous headroom, not a tight fit; ~20–30 min inbound, ~10–15 min outbound (behavioral §4.4). |
 | `temperature` | generate | float | ✅ | `0.0`–`1.0` | LLM sampling temperature. Baseline `0.5`; highly structured/deterministic flows may go lower (~`0.1`–`0.3`) (§7a-bis). |
-| `voice` | generate | string | ✅ | a voice ID in the library (§4.4) | Built-in premade set is global (self-contained). |
+| `voice` | generate | string | ✅ (an update on `openai-gpt-live-1` may omit it) | a voice ID in the library (§4.4) | Built-in premade set is global (self-contained). A GPT-Live agent ignores it and speaks `openaiSettings.voice` (§12), but a connected create still requires one: send any library voice. |
 | `optimizeStreamingLatency` | generate | int | ✅ | `0`–`4` | ElevenLabs latency tuning. **The CloudTalk connection refuses a create without it**; the API itself doesn't demand the key and applies no default. Omitted from a full document (Expert-Mode paste, create) = **reset to `0`**, not preserved, so always emit it; the connected update keeps the stored value when it's omitted. Baseline `2`, never `4` (§7a-bis). Unlike `elevenLabsSettings` (omit-to-let-provider-default), this is not backfilled. |
 | `stability` | generate | float | ✅ | `0.0`–`1.0` | Voice stability. **Required and passed straight through to ElevenLabs — the API applies no default and does NOT backfill it**; omitting it fails the save. Baseline `0.3` (§7a-bis). |
 | `similarity` | generate | float | ✅ | `0.0`–`1.0` | Voice similarity boost. **Required and passed straight through to ElevenLabs — the API applies no default and does NOT backfill it**; omitting it fails the save. Baseline `0.7` (§7a-bis). |
-| `provider` | generate | string | ❌ (emit it) | `"elevenlabs"` \| `"deepgram"` | The agent's speech provider. Filled at creation, kept on every save; omitted = keep the stored one (§5). |
+| `provider` | generate | string | ❌ (emit it) | `"elevenlabs"` \| `"deepgram"` \| `"openai-gpt-live-1"` | The agent's speech provider. Filled at creation, kept on every save; omitted = keep the stored one (§5). |
 | `llm` | generate | string | ❌ (emit it) | a canonical model ID (§4.2) offered by `provider` | The agent's LLM. Filled at creation, kept on every save; omitted = keep the stored one (§5). |
 | `dialTime` | generate | int | ❌ | `0` or `5`–`120` s; `0` = provider default; preserve-on-omit on PUT | Ring/no-answer timeout. Values above `90` fail when the call is dispatched — keep it ≤ `90` (§3.8). |
 | `elevenLabsSettings` | generate | object | ❌ | see §10 | ElevenLabs-only tuning; ignored on Deepgram. |
+| `openaiSettings` | generate | object | ❌ | see §12 | GPT-Live voice and reasoning effort; read on `openai-gpt-live-1` only. |
 | `verbosity` | generate | string | ❌ | `"concise"` \| `"standard"` \| `"thorough"`; `""`/omitted = unset | Response-length preset; platform default `standard` (§11). |
 | `tone` | generate | string[] | ❌ | each ∈ the 6-label allowlist (§11); `[]`/omitted = unset | Identity tone presets; platform default `["friendly","direct"]`; no free text (§11). |
 | `startSpeakingFirst` | generate | bool | ✅ | **must be `true` when inbound** (platform-enforced) | Gates `greeting`. Author-supplied in Expert Mode and respected; the wizard derives it as `!!greeting`, but that's the wizard path, not Expert Mode (§ greeting note). |
@@ -79,7 +80,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `skills` | (per-skill) | object | ❌ | see §6 | Structured capabilities; tags vary by skill. |
 | `scenarios` | generate¹ | array | ❌ | see §7 | ¹`action` sub-value changes the tag (§7). |
 | `guardrails` | generate | array | ❌ | see §7 | Condition → safe reply. |
-| `knowledgeBaseIds` | **reference** | string[] | ❌ | KB IDs owned by the company | Needs ElevenLabs (§5). **No preserve-on-omit in a full document:** omitting it from an Expert-Mode paste or a create unlinks every KB, so carry the current value forward there; the connected update keeps the stored list when it's omitted. See [referenced-resources](./referenced-resources.md). |
+| `knowledgeBaseIds` | **reference** | string[] | ❌ | KB IDs owned by the company | Needs ElevenLabs (§5); a GPT-Live agent keeps them but reads a KB only as inline text. **No preserve-on-omit in a full document:** omitting it from an Expert-Mode paste or a create unlinks every KB, so carry the current value forward there; the connected update keeps the stored list when it's omitted. See [referenced-resources](./referenced-resources.md). |
 
 > **System-managed fields — do NOT author (`forbidden`): `presetType`, `status`, `lastConfigurationStep`.**
 > These are real stored fields, but on the Expert-Mode editor save path the dashboard sources them from the
@@ -92,7 +93,9 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 > `provider` / `llm`, so a config copied from a read can carry them: set `provider` / `llm` to the alias's value, then drop
 > the alias (with `apply_optimized_settings` the connected update refuses an alias outright). `hasOverrides` and `upgradeAvailable` no longer exist: accepted and ignored, never returned.
 > Fixing a pasted config that carries them: move each alias's value to `provider` / `llm` and drop the
-> alias; drop the other two.
+> alias; drop the other two. The provider id `openai` is the retired name of `openai-gpt-live-1`: a read
+> returns the new id, so only an old export or a pasted config carries `openai`; a save that sends it is
+> refused, so always emit `openai-gpt-live-1`.
 
 > **Do NOT include (response-only):** `minorVersion`, the response-only fields and the platform's
 > diagnostics — `warnings`, `errorCodes`, `optimizedSettings` (§1, §5) — and the export tags `companyId` /
@@ -129,13 +132,14 @@ never rely on the runtime fallback.
    including `2` — is a literal phone-number ID the company must own.**
 3. `direction == "inbound"` ⇒ `startSpeakingFirst` **must be `true`**.
 4. `temperature`, `stability`, `similarity` ∈ `[0, 1]`; `optimizeStreamingLatency` ∈ `[0, 4]`.
-5. `voice` must exist in the voice library.
+5. `voice` must exist in the voice library — a GPT-Live voice name is not a library ID. An edit needs it unless the provider is `openai-gpt-live-1`; with `provider` omitted the validator cannot tell, so a missing `voice` is a save-blocking warning to send `provider`. A connected create (`cloudtalk_create_voice_agent`) requires it on every provider, `openai-gpt-live-1` included (§4.4).
 6. `llm` must be a model offered by the agent's `provider` (§4.2) — else `422` (`LLM_OVERRIDE_NOT_AVAILABLE_FOR_PROVIDER`; an unknown model is `LLM_OVERRIDE_INVALID`).
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
    call is dispatched — recommend ≤ `90`. Omitted preserves the stored value.
 9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
-10. Skill / scenario rules — §6 / §7.
+10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} (§12).
+11. Skill / scenario rules — §6 / §7.
 
 > The only *structural* validation on the outbound number is rules 1–2 — nothing here checks that the
 > number ID is one your company owns. An unowned ID is a hard `400` at save with a clear error naming the
@@ -148,49 +152,60 @@ never rely on the runtime fallback.
 ## 4. Enumerated valid values
 
 ### 4.1 Providers
-`elevenlabs`, `deepgram`. The agent's `provider` field (§5).
+`elevenlabs`, `deepgram`, `openai-gpt-live-1` (OpenAI GPT-Live). The agent's `provider` field (§5). GPT-Live
+is an option, but ElevenLabs is preferred. `openai` is the retired id of `openai-gpt-live-1` (§2): read it as
+that, never emit it.
 
 ### 4.2 LLM models — canonical IDs (for `llm`)
 
-The API keeps a fixed **registry of 25 canonical models**. The wire format is a canonical id
-`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen`. **ElevenLabs offers all 25;
-Deepgram offers only the 14 marked ✅ in its column below.** The model must be one the agent's `provider`
+The API keeps a fixed **registry of 33 canonical models**. The wire format is a canonical id
+`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen` | `deepseek`.
+**ElevenLabs offers 32, Deepgram 15 and GPT-Live 6: the ones marked ✅ in their column below.** The model must be one the agent's `provider`
 offers or the save is refused with a `422`. Use the **canonical ID**; native/legacy masks are also accepted and
 normalized server-side (responses return the canonical ID).
 
 > **`llm` is the agent's own stored model** (§5): the platform fills it once, at creation, and never
 > re-selects it — so emit the one the agent should run.
 
-| Canonical ID (`llm`) | ElevenLabs | Deepgram |
-|---|:---:|:---:|
-| `openai - gpt-4o-mini` | ✅ | ✅ |
-| `openai - gpt-4o` | ✅ | ✅ |
-| `openai - gpt-4.1` | ✅ | ✅ |
-| `openai - gpt-4.1-mini` | ✅ | ✅ |
-| `openai - gpt-4.1-nano` | ✅ | ✅ |
-| `openai - gpt-5` | ✅ | — |
-| `openai - gpt-5-mini` | ✅ | ✅ |
-| `openai - gpt-5-nano` | ✅ | ✅ |
-| `openai - gpt-5.1` | ✅ | — |
-| `openai - gpt-5.2` | ✅ | — |
-| `openai - gpt-5.4` | ✅ | — |
-| `openai - gpt-5.4-mini` | ✅ | ✅ |
-| `openai - gpt-5.4-nano` | ✅ | ✅ |
-| `openai - gpt-5.5` | ✅ | — |
-| `anthropic - claude-haiku-4-5` | ✅ | ✅ |
-| `anthropic - claude-sonnet-4-5` | ✅ | — |
-| `anthropic - claude-sonnet-4-6` | ✅ | — |
-| `google - gemini-2.5-flash` | ✅ | ✅ |
-| `google - gemini-2.5-flash-lite` | ✅ | — |
-| `google - gemini-3-flash-preview` | ✅ | ✅ |
-| `google - gemini-3.1-flash-lite` | ✅ | ✅ |
-| `google - gemini-3.5-flash` | ✅ | ✅ |
-| `google - gemini-3.6-flash` | ✅ | — |
-| `qwen - qwen36-35b-a3b` | ✅ | — |
-| `qwen - qwen35-397b-a17b` | ✅ | — |
+| Canonical ID (`llm`) | ElevenLabs | Deepgram | GPT-Live |
+|---|:---:|:---:|:---:|
+| `openai - gpt-4o-mini` | ✅ | ✅ | — |
+| `openai - gpt-4o` | ✅ | ✅ | — |
+| `openai - gpt-4.1` | ✅ | ✅ | — |
+| `openai - gpt-4.1-mini` | ✅ | ✅ | — |
+| `openai - gpt-4.1-nano` | ✅ | ✅ | — |
+| `openai - gpt-5` | ✅ | — | — |
+| `openai - gpt-5-mini` | ✅ | ✅ | — |
+| `openai - gpt-5-nano` | ✅ | ✅ | — |
+| `openai - gpt-5.1` | ✅ | — | — |
+| `openai - gpt-5.2` | ✅ | — | — |
+| `openai - gpt-5.4` | ✅ | — | ✅ |
+| `openai - gpt-5.4-mini` | ✅ | ✅ | ✅ |
+| `openai - gpt-5.4-nano` | ✅ | ✅ | — |
+| `openai - gpt-5.5` | ✅ | — | ✅ |
+| `openai - gpt-5.6-luna` | ✅ | ✅ | ✅ |
+| `openai - gpt-5.6-terra` | ✅ | — | ✅ |
+| `openai - gpt-6-astra` | — | — | ✅ |
+| `anthropic - claude-haiku-4-5` | ✅ | ✅ | — |
+| `anthropic - claude-sonnet-4-5` | ✅ | — | — |
+| `anthropic - claude-sonnet-4-6` | ✅ | — | — |
+| `anthropic - claude-sonnet-5` | ✅ | — | — |
+| `anthropic - claude-sonnet-5-5` | ✅ | — | — |
+| `google - gemini-2.5-flash` | ✅ | ✅ | — |
+| `google - gemini-2.5-flash-lite` | ✅ | — | — |
+| `google - gemini-3-flash-preview` | ✅ | ✅ | — |
+| `google - gemini-3.1-flash-lite` | ✅ | ✅ | — |
+| `google - gemini-3.5-flash` | ✅ | ✅ | — |
+| `google - gemini-3.5-flash-lite` | ✅ | — | — |
+| `google - gemini-3.6-flash` | ✅ | — | — |
+| `google - gemini-3.8-flash` | ✅ | — | — |
+| `qwen - qwen36-35b-a3b` | ✅ | — | — |
+| `qwen - qwen35-397b-a17b` | ✅ | — | — |
+| `deepseek - deepseek-v41-flash` | ✅ | — | — |
 
-> **Default pick:** `anthropic - claude-haiku-4-5` (offered by both providers) is the safe default for an
-> agent doing real work. The two `qwen` models are valid **ElevenLabs-only** choices — and
+> **Default pick:** `anthropic - claude-haiku-4-5` (offered by ElevenLabs and Deepgram) is the safe default
+> for an agent doing real work; a GPT-Live agent takes only its own column, default `openai - gpt-5.6-terra`.
+> The two `qwen` models are valid **ElevenLabs-only** choices — and
 > `qwen - qwen36-35b-a3b` is also the platform's own pick for a *trivial* ElevenLabs agent (§5).
 >
 > An `llm` is valid only if the agent's `provider` offers it (e.g. `openai - gpt-5` on a Deepgram agent →
@@ -216,6 +231,8 @@ normalized server-side (responses return the canonical ID).
   zh, zh-CN, zh-Hans, zh-TW, zh-Hant, zh-HK, cs, da, da-DK, nl, et, fi, nl-BE, fr, fr-CA, de, de-CH,
   el, hi, hu, id, it, ja, ko, lv, lt, ms, no, pl, pt, pt-BR, pt-PT, ro, ru, sk, es, es-419, sv, th,
   tr, uk, vi`.
+- GPT-Live (`openai-gpt-live-1`): `multi` plus every ElevenLabs and Deepgram code above, de-duplicated
+  case-insensitively (it speaks the language the prompt asks for).
 
 > **The save refuses a language the agent's provider does not serve**, primary or secondary, with
 > `422 LANGUAGE_NOT_SUPPORTED`; nothing is normalized or dropped. A provider serves a code its list holds,
@@ -228,12 +245,16 @@ normalized server-side (responses return the canonical ID).
 > Every code in the set, **the primary `language` included**, must be one ElevenLabs lists exactly, so a
 > regional variant (`en-US`, `en-GB`, `pt-BR`, `es-419`, …) cannot join it: use its plain code (`en`,
 > `pt`, `es`). A single-language agent is not held to this — ElevenLabs serves `en-US` through `en`.
+> A GPT-Live agent checks the set against its own list instead, so `en-US` can join it there; with no
+> `provider` sent the validator checks ElevenLabs' list, so an agent already on GPT-Live sends
+> `provider: "openai-gpt-live-1"`. On every provider `multi` is an agent's only language.
 >
 > **Two distinct multilingual mechanisms — do not conflate them:**
 > - **ElevenLabs multilingual** is driven by **`secondaryLanguages`**, which needs `provider: "elevenlabs"`
 >   (§5). This is the default for any multilingual agent.
-> - **Deepgram multilingual** is the single language code **`multi`** — Deepgram-only, and it switches
->   Deepgram's listen model to `nova-3`. It is **never the answer to a multilingual request by default**:
+> - **Deepgram multilingual** is the single language code **`multi`** — not on ElevenLabs (GPT-Live takes it
+>   too), and it switches Deepgram's listen model to `nova-3`. It is **never the answer to a multilingual
+>   request by default**:
 >   reach it only by explicitly setting `language: "multi"` **together with** `provider: "deepgram"`.
 > - **Deepgram + `secondaryLanguages` is saved as sent only when Deepgram serves every code**, and even
 >   then it **cannot be served** (Deepgram has no `secondaryLanguages` mode) — `optimizedSettings` then
@@ -264,6 +285,10 @@ iP95p4xoKVk53GoZ742B  (Chris — Male, American English; also ar, fr, hi, pt, sv
 - The language captions are **free-text labels, not a guarantee of per-language coverage** — a voice speaks
   whatever the agent's `language` is (E2 runs a German agent on an American-English-labelled voice).
 - Whatever you pick, `voice` must exist in the **agent's provider's** library or import fails (§3.5).
+- A GPT-Live agent ignores `voice` and speaks `openaiSettings.voice` (§12). A connected create
+  (`cloudtalk_create_voice_agent`) still requires a library `voice`: send any one (the agent never speaks it),
+  and put the spoken voice in `openaiSettings.voice`; an update may omit `voice`. A GPT-Live voice name
+  (`cedar`, `marin`, …) is never a library ID.
 
 ---
 
@@ -278,17 +303,23 @@ below (and §4.2). When editing a real agent, carry its values unless the change
 languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retired aliases — §2.)
 
 #### Provider — what to set
-1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs**. Deepgram can serve neither, and
+1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs** (an agent on GPT-Live, or asked to
+   be, keeps `openai-gpt-live-1` when GPT-Live serves every code). Deepgram can serve neither, and
    a save keeps a Deepgram provider as sent, so set `provider: "elevenlabs"` yourself. An empty list (`[]`)
    does not count — it changes nothing about the provider. With `secondaryLanguages`, a regional primary
    (`en-US`, `pt-BR`, …) must also become its plain code (`en`, `pt`), or ask the user whether the variant
    matters: a multilingual set takes exact ElevenLabs codes only and the save refuses it otherwise (§4.3).
-   A knowledge base alone does not need this.
+   A knowledge base alone does not need this. A GPT-Live agent keeps its knowledge bases but reads one only
+   as inline text.
 2. Language listed **exactly** by Deepgram but **not** ElevenLabs — the **non-plain** codes: `multi`
    and the regional variants (`en-US`, `en-GB`, `pt-BR`, `es-419`, `zh-Hans`, …) → **Deepgram**.
 3. Else ElevenLabs serves the language (a code in its §4.3 list, or a regional code through its base code,
    `de-AT` → `de`) → **ElevenLabs**.
 4. Else → **Deepgram** (and a code neither provider serves is refused on save).
+
+The tree never picks GPT-Live (`openai-gpt-live-1`): emit it only when the user asks for GPT-Live, a GPT-Live
+voice or a GPT-Live-only model (§4.2), or the agent being edited already runs on it; otherwise the list above. Its
+LLM, languages and voice come from its own lists (§4.2, §4.3, §12).
 
 > Languages ElevenLabs serves go to **ElevenLabs**; Deepgram fits a Deepgram-exclusive code (rule 2) or the rule-4
 > fallback. A plain two-letter code that the §4.3 Deepgram list *also* carries (`ca`, `et`, `lv`, `lt`,
@@ -311,8 +342,10 @@ The platform's tree classifies an agent **complex** if any of: has KB, has secon
 - Deepgram (any tier) → `anthropic - claude-haiku-4-5`
 - ElevenLabs + complex → `anthropic - claude-haiku-4-5`
 - ElevenLabs + **trivial** → `qwen - qwen36-35b-a3b` (lightweight)
+- GPT-Live (any tier) → `openai - gpt-5.6-terra`
 
-> Emit `llm: "anthropic - claude-haiku-4-5"` for any agent doing real work (transfers, careful data
+> Emit `llm: "anthropic - claude-haiku-4-5"` on ElevenLabs and Deepgram (`"openai - gpt-5.6-terra"`, the
+> GPT-Live default, on GPT-Live) for any agent doing real work (transfers, careful data
 > capture), trivial-tier or not — see behavioral §7b. The tree's Qwen pick is the lightweight option, not a
 > correction.
 
@@ -817,3 +850,32 @@ A single enum controlling response length — `concise` | `standard` | `thorough
 `""` or an omitted key means **unset**, which **self-heals to `standard`** server-side. Any other value
 is rejected (`bad-enum` at `verbosity`). This is a length dial, not a substitute for the
 response-guideline prose in `goalPrompt`.
+
+---
+
+## 12. `openaiSettings` — GPT-Live voice and reasoning  (`openai-gpt-live-1` only)
+
+Read only when the provider the save keeps is `openai-gpt-live-1` (the one sent, else the stored one). On
+another provider it is kept as sent and not read. The validator checks the `voice` / `reasoningEffort` enums
+only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns to pin it); shape and
+unknown-key checks run on every provider.
+
+```jsonc
+"openaiSettings": {
+  "voice": "cedar",          // the voice the agent speaks; default "cedar"
+  "reasoningEffort": "low"   // how hard the model reasons before it replies; default "low"
+}
+```
+
+- **`voice`** — one of 31: `alloy`, `ash`, `ballad`, `beacon`, `bossa`, `brise`, `cedar`, `cinder`,
+  `coral`, `delta`, `echo`, `flitz`, `gleam`, `harema`, `juni`, `marin`, `meridian`, `nira`, `noeul`,
+  `nuri`, `quartz`, `ripple`, `sage`, `shida`, `shimmer`, `sillage`, `stone`, `tempo`, `verse`,
+  `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`).
+- **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
+  refused (`bad-enum` at `openaiSettings.reasoningEffort`).
+- No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
+- The top-level `voice` is ignored on GPT-Live, but a connected create still requires a library voice: send
+  any one, and the spoken voice here (§4.4).
+- **Preserve-on-omit at the object level:** omit the object → the stored block is kept (a create fills
+  `cedar` / `low`), so an absent block says nothing about the agent's voice; send it → it replaces the
+  stored one, a key left out running with its default.

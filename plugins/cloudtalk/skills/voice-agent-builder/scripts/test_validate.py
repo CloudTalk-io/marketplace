@@ -464,6 +464,10 @@ _no_hangup = copy.deepcopy(BASE)
 _no_hangup["scenarios"][0].pop("enabled")
 if "no-hangup" not in warn_codes(_no_hangup):
     failures.append("a hangup scenario with no `enabled` must not count as end_call coverage (absent == disabled)")
+_nh_rep = V.Report()
+V.validate(_no_hangup, FIELDS, _nh_rep)
+if "cannot end a call" not in capture_human(_nh_rep):
+    failures.append("a no-hangup warning must say the agent cannot end a call")
 
 # 13) A save-blocking warning must be reported even when the config also needs a resource — and must not
 # be summarised as a mere behavioural warning.
@@ -1241,8 +1245,9 @@ for _path in ("minorVersion", "optimizedSettings", "hashes", "deepgramSettings")
         failures.append("fields.json: `%s` must be forbidden" % _path)
 
 expect_clean("multilingual on ElevenLabs", lambda c: c.__setitem__("secondaryLanguages", ["de"]))
-expect_error("bogus provider", lambda c: c.__setitem__("provider", "openai"), "bad-enum")
-expect_error("bogus providerOverride alias", lambda c: c.__setitem__("providerOverride", "openai"), "bad-enum")
+expect_error("bogus provider", lambda c: c.__setitem__("provider", "openai_realtime"), "bad-enum")
+expect_error("bogus providerOverride alias", lambda c: c.__setitem__("providerOverride", "openai_realtime"),
+             "bad-enum")
 expect_error("llm the provider does not offer",
              lambda c: c.update({"provider": "deepgram", "llm": "openai - gpt-5"}), "llm-provider-mismatch")
 expect_clean("Deepgram with a model it offers",
@@ -1331,6 +1336,9 @@ for _provider, _language in (("deepgram", "en-US"), ("elevenlabs", "en")):
         failures.append("open_ai - gpt-4o-mini on %s: expected an INFO llm-native-mask only, got %s / %s / %s"
                         % (_provider, error_codes(_cfg), warn_codes(_cfg), info_codes(_cfg)))
 expect_clean("gemini-3.6-flash on ElevenLabs", lambda c: c.__setitem__("llm", "google - gemini-3.6-flash"))
+for _model in ("anthropic - claude-sonnet-5", "anthropic - claude-sonnet-5-5", "google - gemini-3.5-flash-lite",
+               "google - gemini-3.8-flash", "deepseek - deepseek-v41-flash"):
+    expect_clean("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m))
 expect_error("gemini-3.6-flash on Deepgram",
              lambda c: c.update({"provider": "deepgram", "language": "en-US", "llm": "google - gemini-3.6-flash"}),
              "llm-provider-mismatch")
@@ -1627,6 +1635,193 @@ _stored["skills"] = {
 if error_codes(_stored) or warn_codes(_stored):
     failures.append("a stored agent with an external rule and allowed values must validate clean, got %s / %s"
                     % (error_codes(_stored), warn_codes(_stored)))
+
+
+# 38) OpenAI GPT-Live (`openai-gpt-live-1`) has its own LLM, voice and language lists. The agent speaks
+# openaiSettings.voice, so a save needs no library voice (a connected create still sends one, which this
+# cannot tell from an update); `openai` is the retired id, read as the new one.
+OPENAI = "openai-gpt-live-1"
+OPENAI_MODELS = ["openai - gpt-5.4", "openai - gpt-5.4-mini", "openai - gpt-5.5", "openai - gpt-5.6-luna",
+                 "openai - gpt-5.6-terra", "openai - gpt-6-astra"]
+OPENAI_VOICES = ["alloy", "ash", "ballad", "beacon", "bossa", "brise", "cedar", "cinder", "coral", "delta",
+                 "echo", "flitz", "gleam", "harema", "juni", "marin", "meridian", "nira", "noeul", "nuri",
+                 "quartz", "ripple", "sage", "shida", "shimmer", "sillage", "stone", "tempo", "verse",
+                 "vesper", "willow"]
+OPENAI_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"]
+
+
+def on_openai(c):
+    c.pop("voice")
+    c.update({"provider": OPENAI, "llm": "openai - gpt-5.6-terra",
+              "openaiSettings": {"voice": "cedar", "reasoningEffort": "low"}})
+
+
+def openai_with(**fields):
+    return lambda c: (on_openai(c), c.update(fields))
+
+
+def openai_settings(**settings):
+    return lambda c: (on_openai(c), c.__setitem__("openaiSettings", settings))
+
+
+def issues_at(cfg):
+    rep = V.Report()
+    V.validate(cfg, FIELDS, rep)
+    return [(i.level, i.code, i.where) for i in rep.issues]
+
+
+def expect_at(name, mutate, level, code, where):
+    cfg = copy.deepcopy(BASE)
+    mutate(cfg)
+    found = issues_at(cfg)
+    if (level, code, where) not in found:
+        failures.append("%s: expected %s %r at %r, got %s" % (name, level, code, where, found))
+
+
+expect_clean("a GPT-Live agent without a library voice", on_openai)
+expect_clean("an absent openaiSettings is unknown, not wrong", lambda c: (on_openai(c), c.pop("openaiSettings")))
+expect_clean("an empty openaiSettings", openai_settings())
+for _model in OPENAI_MODELS:
+    expect_clean("%s on GPT-Live" % _model, openai_with(llm=_model))
+for _voice in OPENAI_VOICES:
+    expect_clean("GPT-Live voice %s" % _voice, openai_settings(voice=_voice))
+for _effort in OPENAI_EFFORTS:
+    expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+# GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.
+expect_no_warn("knowledge base on GPT-Live needs no ElevenLabs pin",
+               openai_with(knowledgeBaseIds=["66aa11bb22cc33dd44ee55ff"]), "kb-needs-elevenlabs-pin")
+
+_cfg = copy.deepcopy(BASE)
+on_openai(_cfg)
+_cfg["provider"] = "openai"
+if error_codes(_cfg) or "retired-provider-id" not in warn_codes(_cfg):
+    failures.append("provider openai: expected a retired-provider-id WARN only, got %s / %s"
+                    % (error_codes(_cfg), warn_codes(_cfg)))
+if not any(code in V.SAVE_BLOCKING_CODES for code in warn_codes(_cfg)):
+    failures.append("provider openai: the save refuses the retired id, so its warning must block the save")
+expect_at("the retired id is read as openai-gpt-live-1",
+          openai_with(provider="openai", llm="anthropic - claude-haiku-4-5"), "ERROR", "llm-provider-mismatch", "llm")
+expect_at("the retired id on the providerOverride alias",
+          lambda c: (on_openai(c), c.pop("provider"), c.__setitem__("providerOverride", "openai")),
+          "WARN", "retired-provider-id", "providerOverride")
+expect_no_code("the retired id on the providerOverride alias is no bad-enum",
+               lambda c: (on_openai(c), c.pop("provider"), c.__setitem__("providerOverride", "openai")), "bad-enum")
+
+expect_at("a model GPT-Live does not offer", openai_with(llm="anthropic - claude-haiku-4-5"),
+          "ERROR", "llm-provider-mismatch", "llm")
+expect_at("gpt-5 on GPT-Live", openai_with(llm="openai - gpt-5"), "ERROR", "llm-provider-mismatch", "llm")
+expect_at("gpt-6-astra on ElevenLabs", lambda c: c.__setitem__("llm", "openai - gpt-6-astra"),
+          "ERROR", "llm-provider-mismatch", "llm")
+expect_at("gpt-6-astra on Deepgram",
+          lambda c: c.update({"provider": "deepgram", "language": "en-US", "llm": "openai - gpt-6-astra"}),
+          "ERROR", "llm-provider-mismatch", "llm")
+expect_clean("gpt-5.6-terra on ElevenLabs", lambda c: c.__setitem__("llm", "openai - gpt-5.6-terra"))
+expect_clean("gpt-5.6-luna on Deepgram",
+             lambda c: c.update({"provider": "deepgram", "language": "en-US", "llm": "openai - gpt-5.6-luna"}))
+expect_at("gpt-5.6-terra on Deepgram",
+          lambda c: c.update({"provider": "deepgram", "language": "en-US", "llm": "openai - gpt-5.6-terra"}),
+          "ERROR", "llm-provider-mismatch", "llm")
+
+expect_at("a library voice id as the GPT-Live voice", openai_settings(voice="cgSgspJ2msm6clMCkdW9"),
+          "ERROR", "bad-enum", "openaiSettings.voice")
+expect_at("a GPT-Live voice as the ElevenLabs voice", lambda c: c.__setitem__("voice", "cedar"),
+          "ERROR", "voice-not-in-library", "voice")
+expect_at("a GPT-Live voice as the Deepgram voice",
+          lambda c: c.update({"provider": "deepgram", "language": "en-US", "voice": "marin"}),
+          "ERROR", "voice-not-in-library", "voice")
+expect_at("an out-of-range reasoning effort", openai_settings(voice="cedar", reasoningEffort="maximum"),
+          "ERROR", "bad-enum", "openaiSettings.reasoningEffort")
+expect_at("an undocumented openaiSettings field", openai_settings(voice="cedar", speed=1.2),
+          "ERROR", "unknown-field", "openaiSettings.speed")
+expect_at("openaiSettings as a string", lambda c: (on_openai(c), c.__setitem__("openaiSettings", "cedar")),
+          "ERROR", "bad-type", "openaiSettings")
+_cfg = copy.deepcopy(BASE)
+_cfg["openaiSettings"] = {"voice": "cgSgspJ2msm6clMCkdW9", "reasoningEffort": "maximum"}
+if error_codes(_cfg) or "openai-settings-ignored" not in warn_codes(_cfg):
+    failures.append("openaiSettings on ElevenLabs is kept as sent, not checked: expected the ignored WARN only, "
+                    "got %s / %s" % (error_codes(_cfg), warn_codes(_cfg)))
+expect_at("openaiSettings without a provider",
+          lambda c: (c.pop("provider"), c.__setitem__("openaiSettings", {"voice": "cedar"})),
+          "WARN", "openai-settings-needs-provider-pin", "provider")
+
+expect_clean("multi on GPT-Live", openai_with(language="multi"))
+expect_clean("zh-TW on GPT-Live", openai_with(language="zh-TW"))
+expect_clean("hr on GPT-Live", openai_with(language="hr"))
+expect_at("a language GPT-Live does not serve", openai_with(language="xx"),
+          "ERROR", "language-not-supported", "language")
+expect_clean("a multilingual GPT-Live agent, en-US with hr", openai_with(language="en-US", secondaryLanguages=["hr"]))
+expect_at("a secondary GPT-Live does not serve", openai_with(secondaryLanguages=["de", "xx"]),
+          "ERROR", "language-not-supported", "secondaryLanguages[1]")
+expect_at("multi is an agent's only language", openai_with(language="multi", secondaryLanguages=["de"]),
+          "ERROR", "multilingual-combination", "language")
+_no_provider_en_us = lambda c: (c.pop("provider"), c.update({"language": "en", "secondaryLanguages": ["en-US"]}))
+expect_at("a set only GPT-Live takes, no provider sent", _no_provider_en_us,
+          "ERROR", "multilingual-combination", "secondaryLanguages[0]")
+_ml_cfg = copy.deepcopy(BASE)
+_no_provider_en_us(_ml_cfg)
+_ml_rep = V.Report()
+V.validate(_ml_cfg, FIELDS, _ml_rep)
+if not any(i.code == "multilingual-combination" and OPENAI in i.msg for i in _ml_rep.issues):
+    failures.append("multilingual-combination with no provider must name %s for an agent already on it" % OPENAI)
+expect_clean("a set only GPT-Live takes, on GPT-Live", openai_with(language="en", secondaryLanguages=["en-US"]))
+_pin_cfg = copy.deepcopy(BASE)
+_pin_cfg.pop("provider")
+_pin_cfg.pop("voice")
+_pin_rep = V.Report()
+V.validate(_pin_cfg, FIELDS, _pin_rep)
+_pin_out = capture_human(_pin_rep)
+if "cannot end a call" in _pin_out:
+    failures.append("a provider-pin warning must not be reported as an agent that cannot end a call")
+if "must be fixed before pasting" not in _pin_out:
+    failures.append("a provider-pin warning must still say it blocks pasting")
+expect_error("a set only GPT-Live takes, on ElevenLabs",
+             lambda c: c.update({"language": "en", "secondaryLanguages": ["en-US"]}), "multilingual-combination")
+_langs = getattr(V, "OPENAI_LANGS", set())
+_union = {"multi"} | {c.lower() for c in V.DEEPGRAM_LANGS | V.ELEVENLABS_LANGS}
+if {c.lower() for c in _langs} != _union or len(_langs) != len(_union):
+    failures.append("GPT-Live languages must be multi plus the case-insensitive union of Deepgram and ElevenLabs")
+
+
+def issues_or_crash(name, mutate):
+    cfg = copy.deepcopy(BASE)
+    mutate(cfg)
+    try:
+        return issues_at(cfg)
+    except Exception as exc:  # noqa: BLE001
+        failures.append("%s: the validator raised %s: %s" % (name, type(exc).__name__, exc))
+        return []
+
+
+_found = issues_or_crash("no provider and no voice", lambda c: (c.pop("provider"), c.pop("voice")))
+if ("ERROR", "missing-required", "voice") in _found \
+        or ("WARN", "voice-needs-provider-pin", "provider") not in _found:
+    failures.append("no provider and no voice: expected the provider-pin WARN, not missing-required, got %s"
+                    % _found)
+if "voice-needs-provider-pin" not in V.SAVE_BLOCKING_CODES:
+    failures.append("voice-needs-provider-pin must block the save")
+for _provider, _lang in (("elevenlabs", "en"), ("deepgram", "en-US")):
+    expect_at("no voice on %s" % _provider, lambda c, p=_provider, l=_lang: (
+        c.update({"provider": p, "language": l}), c.pop("voice")), "ERROR", "missing-required", "voice")
+
+for _bad in ([], {}):
+    for _key, _expected in (("provider", ("ERROR", "bad-enum", "provider")),
+                            ("providerOverride", ("ERROR", "bad-enum", "providerOverride")),
+                            ("voice", ("ERROR", "bad-type", "voice"))):
+        _name = "%s as %r" % (_key, _bad)
+        _found = issues_or_crash(_name, lambda c, k=_key, b=_bad: c.__setitem__(k, b))
+        if _found and _expected not in _found:
+            failures.append("%s: expected %s, got %s" % (_name, _expected, _found))
+
+_top = {f["path"]: f for f in FIELDS["topLevel"]}
+_subs = {s["path"]: s for s in (_top.get("openaiSettings") or {}).get("subFields") or []}
+if (_subs.get("voice", {}).get("enum") != OPENAI_VOICES or _subs["voice"].get("default") != "cedar"
+        or _subs.get("reasoningEffort", {}).get("enum") != OPENAI_EFFORTS
+        or _subs["reasoningEffort"].get("default") != "low"):
+    failures.append("fields.json openaiSettings: voice (31, default cedar) and reasoningEffort (6, default low)")
+if OPENAI not in _top["provider"]["enum"] or "openai" in _top["provider"]["enum"]:
+    failures.append("fields.json provider enum must offer openai-gpt-live-1 and never the retired openai")
+if _top["voice"].get("required") is not True:
+    failures.append("fields.json voice stays required; only a GPT-Live agent goes without one")
 
 if failures:
     print("FAIL — %d check(s):" % len(failures))
