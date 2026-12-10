@@ -1743,6 +1743,14 @@ expect_at("a secondary GPT-Live does not serve", openai_with(secondaryLanguages=
           "ERROR", "language-not-supported", "secondaryLanguages[1]")
 expect_at("multi is an agent's only language", openai_with(language="multi", secondaryLanguages=["de"]),
           "ERROR", "multilingual-combination", "language")
+_no_provider_en_us = lambda c: (c.pop("provider"), c.update({"language": "en", "secondaryLanguages": ["en-US"]}))
+expect_at("a set only GPT-Live takes, no provider sent", _no_provider_en_us,
+          "WARN", "languages-need-provider-pin", "provider")
+expect_no_code("a set only GPT-Live takes, no provider sent", _no_provider_en_us, "multilingual-combination")
+if "languages-need-provider-pin" not in V.SAVE_BLOCKING_CODES:
+    failures.append("languages-need-provider-pin must block the save")
+expect_error("a set only GPT-Live takes, on ElevenLabs",
+             lambda c: c.update({"language": "en", "secondaryLanguages": ["en-US"]}), "multilingual-combination")
 _langs = getattr(V, "OPENAI_LANGS", set())
 _union = {"multi"} | {c.lower() for c in V.DEEPGRAM_LANGS | V.ELEVENLABS_LANGS}
 if {c.lower() for c in _langs} != _union or len(_langs) != len(_union):

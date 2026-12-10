@@ -455,8 +455,8 @@ from those picks — and what each departure trades — is §9.
 - **Provider fit:** language-based — plain langs → `elevenlabs`; Deepgram-exclusive codes → `deepgram`;
   a non-empty `secondaryLanguages` or a KB → `elevenlabs`. Always emit `provider`; choose `deepgram` on a plain
   language only for a single-language, no-KB agent where latency matters (E4). **Multilingual:** whenever
-  `secondaryLanguages` is non-empty, `provider` **must** be `"elevenlabs"` (unless a GPT-Live agent serves every
-  code: it keeps `"openai-gpt-live-1"`) — a save keeps the stored provider
+  `secondaryLanguages` is non-empty, `provider` **must** be `"elevenlabs"` (unless the agent is on GPT-Live, or
+  asked to be, and GPT-Live serves every code: it keeps `"openai-gpt-live-1"`) — a save keeps the stored provider
   when none is sent, and Deepgram cannot serve secondary languages (it saves, then fails the caller).
   There are **two distinct multilingual mechanisms**: ElevenLabs via `secondaryLanguages` (the default for
   any multilingual agent), and Deepgram via the single language code `multi` (Deepgram-only, which
@@ -464,7 +464,7 @@ from those picks — and what each departure trades — is §9.
   emit `multi` only when the user explicitly asks for Deepgram multilingual, and then with
   `provider: "deepgram"` (schema §4.3/§5). GPT-Live (`openai-gpt-live-1`) only when the user asks for
   GPT-Live, a GPT-Live voice or a GPT-Live-only model, or the agent being edited already runs on it; otherwise
-  ElevenLabs (schema §5).
+  the provider fit above (schema §5).
 - **Latency levers** (by impact): shorten `goalPrompt`; instruct **short sentences, especially the
   first of each turn**; convert small KBs to skills; only then a smaller LLM. 1–2 s/turn normal,
   < 3 s acceptable — don't promise less.
@@ -549,14 +549,14 @@ and usually the right one.
 ### `provider` — dictated by language, not preference
 
 - **What to set:** language decides it (`schema.md` §5).
-  - **A non-empty `secondaryLanguages` or a KB ⇒ always `elevenlabs`** (an empty list changes nothing; a
-    GPT-Live agent serving every code keeps `openai-gpt-live-1`).
+  - **A non-empty `secondaryLanguages` or a KB ⇒ always `elevenlabs`** (an empty list changes nothing; an
+    agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` when GPT-Live serves every code).
     Multilingual and knowledge bases are served only there, and a re-saved agent whose stored provider is
     Deepgram stays on Deepgram until you send the switch.
   - **A Deepgram-exclusive locale code ⇒ `deepgram`** (the platform's own pick too).
   - **A plain code ⇒ `elevenlabs`**, unless a single-language, no-KB agent wants Deepgram's latency (E4).
   - **GPT-Live (`openai-gpt-live-1`)** only when the user asks for GPT-Live, a GPT-Live voice or a
-    GPT-Live-only model, or the agent being edited already runs on it; otherwise ElevenLabs (schema §5, §12).
+    GPT-Live-only model, or the agent being edited already runs on it; otherwise the rules above (schema §5, §12).
 - **Never set `deepgram` on an agent with `secondaryLanguages`** — it saves only when Deepgram serves
   every code (any other is a `422 LANGUAGE_NOT_SUPPORTED`), and even then the agent cannot serve the extra
   languages.

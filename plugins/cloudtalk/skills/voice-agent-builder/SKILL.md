@@ -131,12 +131,12 @@ omitted one keeps whatever the agent (often a blank shell) has, so always emit b
 
 - `provider`: plain code (`en`, `de`, …) → **`elevenlabs`** · Deepgram-exclusive (`en-US`, `pt-BR`, …) →
   **`deepgram`** · a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram can
-  serve neither; an empty list changes nothing; a GPT-Live agent serving every code keeps
-  `openai-gpt-live-1`). With `secondaryLanguages`, a regional primary becomes its plain code (`en-US` → `en`)
+  serve neither; an empty list changes nothing; an agent on GPT-Live, or asked to be, keeps
+  `openai-gpt-live-1` when GPT-Live serves every code). With `secondaryLanguages`, a regional primary becomes its plain code (`en-US` → `en`)
   or you ask: a multilingual set takes exact ElevenLabs codes only.
 - `openai-gpt-live-1` (OpenAI GPT-Live) only when the user asks for GPT-Live, a GPT-Live voice or a
-  GPT-Live-only model, or the agent being edited already runs on it; otherwise ElevenLabs. Never the
-  retired `openai` (schema §5, §12).
+  GPT-Live-only model, or the agent being edited already runs on it; otherwise the provider list above. Never
+  the retired `openai` (schema §5, §12).
 - `llm`: **`anthropic - claude-haiku-4-5`** on ElevenLabs and Deepgram (`openai - gpt-5.6-terra`, the
   GPT-Live default, on GPT-Live) for an agent doing real work (transfers, careful data capture) — a trivial
   ElevenLabs agent would otherwise get the platform's lightweight pick. Any other model must be offered by the

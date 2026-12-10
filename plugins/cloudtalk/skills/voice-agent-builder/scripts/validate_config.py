@@ -222,8 +222,8 @@ CONFIRM_FIRST_CODES = {"outbound-leftover-default"}
 # `no-hangup` — that one saves fine, but the runtime then tells the agent it cannot end a call, which is
 # never a config worth pasting. Its severity stays WARN in the report; only this gate treats it as fatal.
 # `voice-needs-provider-pin` too: with neither sent, the save refuses the config unless the stored agent
-# runs on GPT-Live, which this cannot see.
-SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin"}
+# runs on GPT-Live, which this cannot see. `languages-need-provider-pin` likewise: only GPT-Live takes the set.
+SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin", "languages-need-provider-pin"}
 
 # The booking skill's event-type link and invite variable (the server's rules: an absolute https URL; a
 # dotted variable name or a contact.custom.<title> reference).
@@ -737,6 +737,7 @@ def validate(cfg, fields, rep):
         via = OPENAI_PROVIDER if sent_provider == OPENAI_PROVIDER else "elevenlabs"
         via_name = "GPT-Live" if via == OPENAI_PROVIDER else "ElevenLabs"
         seen = set()
+        needs_pin = False
         entries = [("language", lang)] + [("secondaryLanguages[%d]" % i, c) for i, c in enumerate(sec)]
         for where, code in entries if sec else []:
             if not isinstance(code, str) or not code or code.lower() in seen:
@@ -744,10 +745,18 @@ def validate(cfg, fields, rep):
             seen.add(code.lower())
             served_anywhere = any(provider_serves_language(p, code) for p in PROVIDER_LANGS)
             if served_anywhere and (code.lower() == "multi" or not provider_lists_language(via, code)):
+                if provider_omitted and code.lower() != "multi" and provider_lists_language(OPENAI_PROVIDER, code):
+                    needs_pin = True
+                    continue
                 rep.err("multilingual-combination", where,
                         "%r cannot join a multilingual set — every code in it, the primary included, must be "
                         "one %s lists exactly, and `multi` stands only alone, or the save is refused with a "
                         "422. Use the plain code (en-US → en, pt-BR → pt) (schema §4.3)." % (code, via_name))
+        if needs_pin:
+            rep.warn("languages-need-provider-pin", "provider",
+                     "No provider: only GPT-Live takes this multilingual set, and a save keeps the agent's stored "
+                     "provider. Send provider: %s, or use plain codes (en-US → en) for ElevenLabs (schema §4.3/§5)."
+                     % OPENAI_PROVIDER)
     elif sec is not None:
         rep.err("bad-type", "secondaryLanguages", "Expected a list of language codes (schema §3.7).")
 

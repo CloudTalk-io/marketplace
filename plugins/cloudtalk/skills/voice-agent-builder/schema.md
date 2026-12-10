@@ -60,7 +60,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `defaultOutboundNumberId` | **environment** | int | ✅ | ≠ `0`. **`1` = Automatic**; **every other value, incl. `2`, is a literal company-owned number ID** (no "Random") | Required even for inbound. **Defaults to `1` (Automatic), exactly as the dashboard seeds it** — the save never auto-picks a number, so `1` needs a real owned `failoverOutboundNumberId` in both directions to complete it (§3, §8). Setting a real owned number id directly is the alternative — reuse the agent's value, fetch it (`cloudtalk_list_numbers`), or ask; never guess `2`. |
 | `failoverOutboundNumberId` | **environment** | int | ❌ | a real owned number ID — **omit the key only when `defaultOutboundNumberId` is a real non-`1` id; never `null`** | The number Automatic falls back to. **Required in BOTH directions whenever `defaultOutboundNumberId` is `1`** — the save `400`s without it and nothing self-heals (§3.2). |
 | `language` | generate | string | ✅ | a value from the **agent's provider's** set (§4.3) | Changing it never changes `provider` — set that with it (§5). |
-| `secondaryLanguages` | generate | string[] | ❌ | each provider-supported | Needs ElevenLabs + marks "complex"; **set `provider: "elevenlabs"`** when set (§5). A GPT-Live agent keeps `openai-gpt-live-1` and is checked against its own list (§4.3). |
+| `secondaryLanguages` | generate | string[] | ❌ | each provider-supported | Needs ElevenLabs + marks "complex"; **set `provider: "elevenlabs"`** when set (§5). An agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` and is checked against its own list (§4.3). |
 | `maxCallDuration` | generate | int | ✅ | minutes; **hard cap** — call is cut off when reached; no hard API cap, but keep it **≤ 120** (a value above that draws a recommendation warning, not a save refusal) | Required; the dashboard fills **30** if omitted (no 240 default). Set generous headroom, not a tight fit; ~20–30 min inbound, ~10–15 min outbound (behavioral §4.4). |
 | `temperature` | generate | float | ✅ | `0.0`–`1.0` | LLM sampling temperature. Baseline `0.5`; highly structured/deterministic flows may go lower (~`0.1`–`0.3`) (§7a-bis). |
 | `voice` | generate | string | ✅ (not on `openai-gpt-live-1`) | a voice ID in the library (§4.4) | Built-in premade set is global (self-contained). A GPT-Live agent speaks `openaiSettings.voice` instead (§12). |
@@ -293,8 +293,8 @@ below (and §4.2). When editing a real agent, carry its values unless the change
 languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retired aliases — §2.)
 
 #### Provider — what to set
-1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs** (a GPT-Live agent serving every
-   code keeps `openai-gpt-live-1`). Deepgram can serve neither, and
+1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs** (an agent on GPT-Live, or asked to
+   be, keeps `openai-gpt-live-1` when GPT-Live serves every code). Deepgram can serve neither, and
    a save keeps a Deepgram provider as sent, so set `provider: "elevenlabs"` yourself. An empty list (`[]`)
    does not count — it changes nothing about the provider. With `secondaryLanguages`, a regional primary
    (`en-US`, `pt-BR`, …) must also become its plain code (`en`, `pt`), or ask the user whether the variant
@@ -307,7 +307,7 @@ languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retir
 4. Else → **Deepgram** (and a code neither provider serves is refused on save).
 
 The tree never picks GPT-Live (`openai-gpt-live-1`): emit it only when the user asks for GPT-Live, a GPT-Live
-voice or a GPT-Live-only model (§4.2), or the agent being edited already runs on it; otherwise ElevenLabs. Its
+voice or a GPT-Live-only model (§4.2), or the agent being edited already runs on it; otherwise the list above. Its
 LLM, languages and voice come from its own lists (§4.2, §4.3, §12).
 
 > Languages ElevenLabs serves go to **ElevenLabs**; Deepgram fits a Deepgram-exclusive code (rule 2) or the rule-4
