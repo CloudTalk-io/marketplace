@@ -11,9 +11,10 @@ Checks:
      `skills` is the one allowed schema-only row: it is the container key for the skills section and
      has no `topLevel` entry (the validator patches it in via EXTRA_TOPLEVEL_KEYS).
   2. fields.json's `tone` enum == validate_config.TONE_PRESETS, and the `elevenLabsSettings`
-     subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS.
+     subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS, and the
+     `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS.
   3. The enums schema.md spells out in prose or tables == the ones the validator mirrors in code:
-     §4.2's per-provider LLM matrix == ELEVENLABS_MODELS / DEEPGRAM_MODELS; §4.3's language lists ==
+     §4.2's per-provider LLM matrix == ELEVENLABS_MODELS / DEEPGRAM_MODELS / OPENAI_MODELS; §4.3's language lists ==
      ELEVENLABS_LANGS / DEEPGRAM_LANGS;
      §4.4's premade voice IDs == KNOWN_VOICE_IDS; §11's tone labels == TONE_PRESETS and its verbosity
      values == VERBOSITIES; §7.1's scenario actions == SCENARIO_ACTIONS (and fields.json's
@@ -148,6 +149,12 @@ def check_enums(fields):
             problems.append("tone enum: fields.json has %s, validate_config.TONE_PRESETS has %s"
                             % (sorted(declared), sorted(V.TONE_PRESETS)))
 
+    oas = entry(fields, "openaiSettings")
+    declared_oas = {sub.get("path"): set(sub.get("enum") or []) for sub in (oas or {}).get("subFields") or []}
+    if declared_oas != V.OPENAI_SETTING_ENUMS:
+        problems.append("openaiSettings subFields: fields.json has %s, validate_config.OPENAI_SETTING_ENUMS "
+                        "has %s" % (declared_oas, V.OPENAI_SETTING_ENUMS))
+
     els = entry(fields, "elevenLabsSettings")
     if els is None:
         problems.append("fields.json: no topLevel entry for `elevenLabsSettings`")
@@ -182,7 +189,7 @@ def compare(label, doc_set, code_set, doc_where, code_where):
 
 def check_llm_matrix(schema_text):
     """§4.2's per-provider matrix: one row per canonical ID, a ✅ in the provider column that offers it."""
-    el, dg, seen_rows = set(), set(), 0
+    el, dg, gl, seen_rows = set(), set(), set(), 0
     for line in section_lines(schema_text, re.compile(r"^###\s+4\.2")):
         stripped = line.strip()
         if not stripped.startswith("|"):
@@ -198,12 +205,16 @@ def check_llm_matrix(schema_text):
             el.add(model)
         if SUPPORTED_MARK in cells[2]:
             dg.add(model)
+        if len(cells) > 3 and SUPPORTED_MARK in cells[3]:
+            gl.add(model)
     if not seen_rows:
         return ["schema.md: could not parse the §4.2 LLM matrix (heading or pipe rows changed)"]
     return (compare("LLM matrix (ElevenLabs)", el, V.ELEVENLABS_MODELS,
                     "schema.md §4.2", "validate_config.ELEVENLABS_MODELS")
             + compare("LLM matrix (Deepgram)", dg, V.DEEPGRAM_MODELS,
-                      "schema.md §4.2", "validate_config.DEEPGRAM_MODELS"))
+                      "schema.md §4.2", "validate_config.DEEPGRAM_MODELS")
+            + compare("LLM matrix (GPT-Live)", gl, V.OPENAI_MODELS,
+                      "schema.md §4.2", "validate_config.OPENAI_MODELS"))
 
 
 def check_languages(schema_text):
@@ -375,7 +386,8 @@ def main():
               "each field's authoring class.")
         return 1
     print("OK — schema.md, fields.json and validate_config.py agree (field set + tiers, LLM matrix, "
-          "languages, voices, tone/verbosity, scenario actions, elevenLabsSettings sub-fields, transfer "
+          "languages, voices, tone/verbosity, scenario actions, elevenLabsSettings sub-fields, openaiSettings "
+          "enums, transfer "
           "destinations, allowed-values limits).")
     return 0
 
