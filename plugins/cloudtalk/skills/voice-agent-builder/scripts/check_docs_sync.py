@@ -12,7 +12,7 @@ Checks:
      has no `topLevel` entry (the validator patches it in via EXTRA_TOPLEVEL_KEYS).
   2. fields.json's `tone` enum == validate_config.TONE_PRESETS, and the `elevenLabsSettings`
      subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS, and the
-     `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS.
+     `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS == §12's `voice` and `reasoningEffort` lists.
   3. The enums schema.md spells out in prose or tables == the ones the validator mirrors in code:
      §4.2's per-provider LLM matrix == ELEVENLABS_MODELS / DEEPGRAM_MODELS / OPENAI_MODELS; §4.3's language lists ==
      ELEVENLABS_LANGS / DEEPGRAM_LANGS;
@@ -138,7 +138,27 @@ def entry(fields, path):
     return None
 
 
-def check_enums(fields):
+def parse_openai_setting_lists(schema_text):
+    """§12 spells each enum as one bullet, `- **`key`** — ... `a`, `b` ...`, wrapped over several lines."""
+    bullets, key = {}, None
+    for line in section_lines(schema_text, re.compile(r"^##\s+12\.")):
+        match = re.match(r"^-\s+\*\*`(\w+)`\*\*", line)
+        if match:
+            key = match.group(1)
+            bullets[key] = line
+        elif key and line.startswith("  "):
+            bullets[key] += " " + line.strip()
+        else:
+            key = None
+    lists = {}
+    for key, text in bullets.items():
+        run = re.search(r"`[a-z]+`(?:\s*[,|]\s*`[a-z]+`)+", text)
+        if run:
+            lists[key] = set(re.findall(r"`([a-z]+)`", run.group(0)))
+    return lists
+
+
+def check_enums(fields, schema_text):
     problems = []
     tone = entry(fields, "tone")
     if tone is None:
@@ -154,6 +174,13 @@ def check_enums(fields):
     if declared_oas != V.OPENAI_SETTING_ENUMS:
         problems.append("openaiSettings subFields: fields.json has %s, validate_config.OPENAI_SETTING_ENUMS "
                         "has %s" % (declared_oas, V.OPENAI_SETTING_ENUMS))
+    documented_oas = parse_openai_setting_lists(schema_text)
+    for key in sorted(V.OPENAI_SETTING_ENUMS):
+        if key not in documented_oas:
+            problems.append("schema.md: could not parse the §12 `%s` list" % key)
+        else:
+            problems += compare("openaiSettings.%s" % key, documented_oas[key], V.OPENAI_SETTING_ENUMS[key],
+                                "schema.md §12", "validate_config.OPENAI_SETTING_ENUMS")
 
     els = entry(fields, "elevenLabsSettings")
     if els is None:
@@ -370,7 +397,7 @@ def main():
         return 1
 
     problems = check_field_set(parse_toplevel_table(schema_text), fields)
-    problems += check_enums(fields)
+    problems += check_enums(fields, schema_text)
     problems += check_llm_matrix(schema_text)
     problems += check_languages(schema_text)
     problems += check_voices(schema_text)

@@ -71,7 +71,8 @@ OPENAI_PROVIDER = "openai-gpt-live-1"
 OPENAI_LANGS = {"multi"} | DEEPGRAM_LANGS | {
     c for c in ELEVENLABS_LANGS if c.lower() not in {d.lower() for d in DEEPGRAM_LANGS}}
 PROVIDER_LANGS = {"elevenlabs": ELEVENLABS_LANGS, "deepgram": DEEPGRAM_LANGS, OPENAI_PROVIDER: OPENAI_LANGS}
-# schema.md §2 — the retired GPT-Live id: a read of an old agent may still show it, a save refuses it.
+# schema.md §2 — the retired GPT-Live id: a read renames it, so only an old export or a pasted config
+# carries it; a save refuses it.
 RETIRED_PROVIDER_IDS = {"openai": OPENAI_PROVIDER}
 
 # schema.md §4.2 — canonical LLM IDs offered per provider (the only valid `llm` values).
@@ -720,10 +721,11 @@ def validate(cfg, fields, rep):
             rep.warn("deepgram-knowledge-base", "provider",
                      "Deepgram cannot serve knowledge bases — the save keeps the provider as sent, but the "
                      "agent will not use them. Set provider: 'elevenlabs' (schema §5).")
-        elif sent_provider != "elevenlabs":
+        elif sent_provider not in ("elevenlabs", OPENAI_PROVIDER):
             rep.warn("kb-needs-elevenlabs-pin", "provider",
-                     "knowledgeBaseIds is set — a KB needs ElevenLabs; set provider: 'elevenlabs' explicitly. "
-                     "An omitted provider keeps the agent's stored one, which may be Deepgram (schema §5).")
+                     "knowledgeBaseIds is set — a KB needs ElevenLabs (or GPT-Live, which reads it only as "
+                     "inline text); set provider: 'elevenlabs' explicitly. An omitted provider keeps the "
+                     "agent's stored one, which may be Deepgram (schema §5).")
     if isinstance(sec, list):
         for i, code in enumerate(sec):
             if not isinstance(code, str):

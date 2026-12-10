@@ -400,7 +400,8 @@ tier — `referenced-resources.md`). What this **cannot** do:
   creates them first ([referenced-resources](./referenced-resources.md)).
 - A KB needs **ElevenLabs** (Deepgram cannot serve it) and marks the agent "complex", so the platform's
   own LLM pick is Haiku 4.5. Linking one never changes the stored `provider`/`llm` — set
-  `provider: "elevenlabs"` in the same config (`schema.md` §5).
+  `provider: "elevenlabs"` in the same config (`schema.md` §5). The exception is GPT-Live: an agent on
+  `openai-gpt-live-1` keeps its KBs and stays there, but reads a KB only as inline text.
 - **ElevenLabs serves KBs through RAG** (long docs; retrieved chunks appended each turn). Text-only,
   simple layout.
 - **Tiny KBs (~a screenful) are better as a custom skill** (lower latency).
@@ -459,8 +460,9 @@ from those picks — and what each departure trades — is §9.
   asked to be, and GPT-Live serves every code: it keeps `"openai-gpt-live-1"`) — a save keeps the stored provider
   when none is sent, and Deepgram cannot serve secondary languages (it saves, then fails the caller).
   There are **two distinct multilingual mechanisms**: ElevenLabs via `secondaryLanguages` (the default for
-  any multilingual agent), and Deepgram via the single language code `multi` (Deepgram-only, which
-  switches its listen model to `nova-3`). **Never route a multilingual request to Deepgram on your own** —
+  any multilingual agent), and Deepgram via the single language code `multi` (not on ElevenLabs; on
+  Deepgram it switches the listen model to `nova-3`, and GPT-Live takes it too). **Never route a
+  multilingual request to Deepgram on your own** —
   emit `multi` only when the user explicitly asks for Deepgram multilingual, and then with
   `provider: "deepgram"` (schema §4.3/§5). GPT-Live (`openai-gpt-live-1`) only when the user asks for
   GPT-Live, a GPT-Live voice or a GPT-Live-only model, or the agent being edited already runs on it; otherwise
@@ -551,8 +553,8 @@ and usually the right one.
 - **What to set:** language decides it (`schema.md` §5).
   - **A non-empty `secondaryLanguages` or a KB ⇒ always `elevenlabs`** (an empty list changes nothing; an
     agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` when GPT-Live serves every code).
-    Multilingual and knowledge bases are served only there, and a re-saved agent whose stored provider is
-    Deepgram stays on Deepgram until you send the switch.
+    Deepgram serves neither, and a re-saved agent whose stored provider is Deepgram stays on Deepgram
+    until you send the switch. A GPT-Live agent reads a KB only as inline text.
   - **A Deepgram-exclusive locale code ⇒ `deepgram`** (the platform's own pick too).
   - **A plain code ⇒ `elevenlabs`**, unless a single-language, no-KB agent wants Deepgram's latency (E4).
   - **GPT-Live (`openai-gpt-live-1`)** only when the user asks for GPT-Live, a GPT-Live voice or a

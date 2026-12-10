@@ -51,8 +51,10 @@ anything else so your other choices are consistent:
   every code). With `secondaryLanguages`,
   make a regional primary its plain code (`en-US` → `en`, `pt-BR` → `pt`) or ask: a multilingual set takes
   exact ElevenLabs codes only (schema §4.3).
+  A GPT-Live agent keeps its `knowledgeBaseIds` but reads a KB only as inline text.
 - **Multilingual has two mechanisms — don't conflate them.** Default to **ElevenLabs via
-  `secondaryLanguages`**. **Deepgram `multi`** (Deepgram-only, switches its listen model to `nova-3`) is
+  `secondaryLanguages`**. **Deepgram `multi`** (not on ElevenLabs, GPT-Live takes it too; on Deepgram it
+  switches the listen model to `nova-3`) is
   **explicit-only**: emit `language: "multi"` with `provider: "deepgram"` **only when the user asks for
   Deepgram multilingual**, never on your own. Deepgram + `secondaryLanguages` saves but cannot be served
   (schema §4.3/§5).

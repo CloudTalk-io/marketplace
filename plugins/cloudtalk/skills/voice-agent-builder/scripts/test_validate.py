@@ -1683,6 +1683,9 @@ for _voice in OPENAI_VOICES:
     expect_clean("GPT-Live voice %s" % _voice, openai_settings(voice=_voice))
 for _effort in OPENAI_EFFORTS:
     expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+# GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.
+expect_no_warn("knowledge base on GPT-Live needs no ElevenLabs pin",
+               openai_with(knowledgeBaseIds=["66aa11bb22cc33dd44ee55ff"]), "kb-needs-elevenlabs-pin")
 
 _cfg = copy.deepcopy(BASE)
 on_openai(_cfg)

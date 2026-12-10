@@ -133,7 +133,8 @@ omitted one keeps whatever the agent (often a blank shell) has, so always emit b
   **`deepgram`** · a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram can
   serve neither; an empty list changes nothing; an agent on GPT-Live, or asked to be, keeps
   `openai-gpt-live-1` when GPT-Live serves every code). With `secondaryLanguages`, a regional primary becomes its plain code (`en-US` → `en`)
-  or you ask: a multilingual set takes exact ElevenLabs codes only.
+  or you ask: a multilingual set takes exact ElevenLabs codes only. A GPT-Live agent keeps its
+  `knowledgeBaseIds` but reads a KB only as inline text.
 - `openai-gpt-live-1` (OpenAI GPT-Live) only when the user asks for GPT-Live, a GPT-Live voice or a
   GPT-Live-only model, or the agent being edited already runs on it; otherwise the provider list above. Never
   the retired `openai` (schema §5, §12).

@@ -80,7 +80,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `skills` | (per-skill) | object | ❌ | see §6 | Structured capabilities; tags vary by skill. |
 | `scenarios` | generate¹ | array | ❌ | see §7 | ¹`action` sub-value changes the tag (§7). |
 | `guardrails` | generate | array | ❌ | see §7 | Condition → safe reply. |
-| `knowledgeBaseIds` | **reference** | string[] | ❌ | KB IDs owned by the company | Needs ElevenLabs (§5). **No preserve-on-omit in a full document:** omitting it from an Expert-Mode paste or a create unlinks every KB, so carry the current value forward there; the connected update keeps the stored list when it's omitted. See [referenced-resources](./referenced-resources.md). |
+| `knowledgeBaseIds` | **reference** | string[] | ❌ | KB IDs owned by the company | Needs ElevenLabs (§5); a GPT-Live agent keeps them but reads a KB only as inline text. **No preserve-on-omit in a full document:** omitting it from an Expert-Mode paste or a create unlinks every KB, so carry the current value forward there; the connected update keeps the stored list when it's omitted. See [referenced-resources](./referenced-resources.md). |
 
 > **System-managed fields — do NOT author (`forbidden`): `presetType`, `status`, `lastConfigurationStep`.**
 > These are real stored fields, but on the Expert-Mode editor save path the dashboard sources them from the
@@ -94,7 +94,8 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 > the alias (with `apply_optimized_settings` the connected update refuses an alias outright). `hasOverrides` and `upgradeAvailable` no longer exist: accepted and ignored, never returned.
 > Fixing a pasted config that carries them: move each alias's value to `provider` / `llm` and drop the
 > alias; drop the other two. The provider id `openai` is the retired name of `openai-gpt-live-1`: a read
-> of an old agent may still show it, but a save that sends it is refused, so always emit `openai-gpt-live-1`.
+> returns the new id, so only an old export or a pasted config carries `openai`; a save that sends it is
+> refused, so always emit `openai-gpt-live-1`.
 
 > **Do NOT include (response-only):** `minorVersion`, the response-only fields and the platform's
 > diagnostics — `warnings`, `errorCodes`, `optimizedSettings` (§1, §5) — and the export tags `companyId` /
@@ -245,8 +246,9 @@ normalized server-side (responses return the canonical ID).
 > **Two distinct multilingual mechanisms — do not conflate them:**
 > - **ElevenLabs multilingual** is driven by **`secondaryLanguages`**, which needs `provider: "elevenlabs"`
 >   (§5). This is the default for any multilingual agent.
-> - **Deepgram multilingual** is the single language code **`multi`** — Deepgram-only, and it switches
->   Deepgram's listen model to `nova-3`. It is **never the answer to a multilingual request by default**:
+> - **Deepgram multilingual** is the single language code **`multi`** — not on ElevenLabs (GPT-Live takes it
+>   too), and it switches Deepgram's listen model to `nova-3`. It is **never the answer to a multilingual
+>   request by default**:
 >   reach it only by explicitly setting `language: "multi"` **together with** `provider: "deepgram"`.
 > - **Deepgram + `secondaryLanguages` is saved as sent only when Deepgram serves every code**, and even
 >   then it **cannot be served** (Deepgram has no `secondaryLanguages` mode) — `optimizedSettings` then
@@ -299,7 +301,8 @@ languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retir
    does not count — it changes nothing about the provider. With `secondaryLanguages`, a regional primary
    (`en-US`, `pt-BR`, …) must also become its plain code (`en`, `pt`), or ask the user whether the variant
    matters: a multilingual set takes exact ElevenLabs codes only and the save refuses it otherwise (§4.3).
-   A knowledge base alone does not need this.
+   A knowledge base alone does not need this. A GPT-Live agent keeps its knowledge bases but reads one only
+   as inline text.
 2. Language listed **exactly** by Deepgram but **not** ElevenLabs — the **non-plain** codes: `multi`
    and the regional variants (`en-US`, `en-GB`, `pt-BR`, `es-419`, `zh-Hans`, …) → **Deepgram**.
 3. Else ElevenLabs serves the language (a code in its §4.3 list, or a regional code through its base code,
