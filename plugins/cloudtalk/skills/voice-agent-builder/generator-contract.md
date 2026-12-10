@@ -44,19 +44,22 @@ creation and **never re-selects them** — not on save, not when the language ch
 omitted field keeps what the agent (usually a blank shell) has, so **always emit both**, decided before
 anything else so your other choices are consistent:
 
-- `provider`: plain language (`en`, `de`, …) → **`elevenlabs`**; Deepgram-exclusive code (`en-US`,
-  `pt-BR`, …) → **`deepgram`**; a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`**
-  (Deepgram cannot serve either, and a save keeps a stored Deepgram provider unless you send the switch;
-  an empty list changes nothing). With `secondaryLanguages`, make a regional primary its plain code
-  (`en-US` → `en`, `pt-BR` → `pt`) or ask: a multilingual set takes exact ElevenLabs codes only (schema §4.3).
+- `provider`: plain language (`en`, `de`, …) → **`elevenlabs`**; Deepgram-exclusive code (`en-US`, `pt-BR`,
+  …) → **`deepgram`**; a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram
+  cannot serve either, and a save keeps a stored Deepgram provider unless you send the switch; an empty list
+  changes nothing; a GPT-Live agent serving every code keeps `openai-gpt-live-1`). With `secondaryLanguages`,
+  make a regional primary its plain code (`en-US` → `en`, `pt-BR` → `pt`) or ask: a multilingual set takes
+  exact ElevenLabs codes only (schema §4.3).
 - **Multilingual has two mechanisms — don't conflate them.** Default to **ElevenLabs via
   `secondaryLanguages`**. **Deepgram `multi`** (Deepgram-only, switches its listen model to `nova-3`) is
   **explicit-only**: emit `language: "multi"` with `provider: "deepgram"` **only when the user asks for
   Deepgram multilingual**, never on your own. Deepgram + `secondaryLanguages` saves but cannot be served
   (schema §4.3/§5).
-- **GPT-Live (`openai-gpt-live-1`) is an option, but ElevenLabs is preferred:** emit it only when the user
-  asks for GPT-Live, a GPT-Live voice or a GPT-Live-only model; its voice goes in `openaiSettings` (schema §12).
-- `llm`: **`anthropic - claude-haiku-4-5`** (offered by ElevenLabs and Deepgram) for any agent doing real work
+- **GPT-Live (`openai-gpt-live-1`)** only when the user asks for GPT-Live, a GPT-Live voice or a
+  GPT-Live-only model, or the agent being edited already runs on it; otherwise ElevenLabs. Its voice goes in
+  `openaiSettings` (schema §12).
+- `llm`: **`anthropic - claude-haiku-4-5`** on ElevenLabs and Deepgram (`openai - gpt-5.6-terra`, the GPT-Live
+  default, on GPT-Live) for any agent doing real work
   (transfers, careful data capture); the platform's own pick for a *trivial* ElevenLabs agent is the
   lightweight Qwen model (behavioral §7b). Any other model must be in the provider's column (§4.2).
 - Never emit the retired aliases `providerOverride` / `llmOverride`, or `hasOverrides` /

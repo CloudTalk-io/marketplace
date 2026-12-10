@@ -131,7 +131,7 @@ never rely on the runtime fallback.
    including `2` — is a literal phone-number ID the company must own.**
 3. `direction == "inbound"` ⇒ `startSpeakingFirst` **must be `true`**.
 4. `temperature`, `stability`, `similarity` ∈ `[0, 1]`; `optimizeStreamingLatency` ∈ `[0, 4]`.
-5. `voice` must exist in the voice library — a GPT-Live voice name is not a library ID. An edit needs it unless the provider is `openai-gpt-live-1`.
+5. `voice` must exist in the voice library — a GPT-Live voice name is not a library ID. An edit needs it unless the provider is `openai-gpt-live-1`; with `provider` omitted the validator cannot tell, so a missing `voice` is a save-blocking warning to send `provider`.
 6. `llm` must be a model offered by the agent's `provider` (§4.2) — else `422` (`LLM_OVERRIDE_NOT_AVAILABLE_FOR_PROVIDER`; an unknown model is `LLM_OVERRIDE_INVALID`).
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
@@ -293,7 +293,8 @@ below (and §4.2). When editing a real agent, carry its values unless the change
 languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retired aliases — §2.)
 
 #### Provider — what to set
-1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs**. Deepgram can serve neither, and
+1. `secondaryLanguages` or `knowledgeBaseIds` **non-empty** → **ElevenLabs** (a GPT-Live agent serving every
+   code keeps `openai-gpt-live-1`). Deepgram can serve neither, and
    a save keeps a Deepgram provider as sent, so set `provider: "elevenlabs"` yourself. An empty list (`[]`)
    does not count — it changes nothing about the provider. With `secondaryLanguages`, a regional primary
    (`en-US`, `pt-BR`, …) must also become its plain code (`en`, `pt`), or ask the user whether the variant
@@ -305,9 +306,9 @@ languages or a KB → ElevenLabs). (`providerOverride` / `llmOverride` are retir
    `de-AT` → `de`) → **ElevenLabs**.
 4. Else → **Deepgram** (and a code neither provider serves is refused on save).
 
-GPT-Live (`openai-gpt-live-1`) is an option, but ElevenLabs is preferred and the tree never picks it: emit it
-only when the user asks for GPT-Live, a GPT-Live voice or a GPT-Live-only model (§4.2), or the agent already
-runs on it. Its LLM, languages and voice come from its own lists (§4.2, §4.3, §12).
+The tree never picks GPT-Live (`openai-gpt-live-1`): emit it only when the user asks for GPT-Live, a GPT-Live
+voice or a GPT-Live-only model (§4.2), or the agent being edited already runs on it; otherwise ElevenLabs. Its
+LLM, languages and voice come from its own lists (§4.2, §4.3, §12).
 
 > Languages ElevenLabs serves go to **ElevenLabs**; Deepgram fits a Deepgram-exclusive code (rule 2) or the rule-4
 > fallback. A plain two-letter code that the §4.3 Deepgram list *also* carries (`ca`, `et`, `lv`, `lt`,
@@ -332,7 +333,8 @@ The platform's tree classifies an agent **complex** if any of: has KB, has secon
 - ElevenLabs + **trivial** → `qwen - qwen36-35b-a3b` (lightweight)
 - GPT-Live (any tier) → `openai - gpt-5.6-terra`
 
-> Emit `llm: "anthropic - claude-haiku-4-5"` for any agent doing real work (transfers, careful data
+> Emit `llm: "anthropic - claude-haiku-4-5"` on ElevenLabs and Deepgram (`"openai - gpt-5.6-terra"`, the
+> GPT-Live default, on GPT-Live) for any agent doing real work (transfers, careful data
 > capture), trivial-tier or not — see behavioral §7b. The tree's Qwen pick is the lightweight option, not a
 > correction.
 
@@ -843,7 +845,9 @@ response-guideline prose in `goalPrompt`.
 ## 12. `openaiSettings` — GPT-Live voice and reasoning  (`openai-gpt-live-1` only)
 
 Read only when the provider the save keeps is `openai-gpt-live-1` (the one sent, else the stored one). On
-another provider it is kept as sent and not read, so its values are not checked there.
+another provider it is kept as sent and not read. The validator checks the `voice` / `reasoningEffort` enums
+only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns to pin it); shape and
+unknown-key checks run on every provider.
 
 ```jsonc
 "openaiSettings": {

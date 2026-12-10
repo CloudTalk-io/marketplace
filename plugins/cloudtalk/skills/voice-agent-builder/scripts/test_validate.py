@@ -1748,6 +1748,37 @@ _union = {"multi"} | {c.lower() for c in V.DEEPGRAM_LANGS | V.ELEVENLABS_LANGS}
 if {c.lower() for c in _langs} != _union or len(_langs) != len(_union):
     failures.append("GPT-Live languages must be multi plus the case-insensitive union of Deepgram and ElevenLabs")
 
+
+def issues_or_crash(name, mutate):
+    cfg = copy.deepcopy(BASE)
+    mutate(cfg)
+    try:
+        return issues_at(cfg)
+    except Exception as exc:  # noqa: BLE001
+        failures.append("%s: the validator raised %s: %s" % (name, type(exc).__name__, exc))
+        return []
+
+
+_found = issues_or_crash("no provider and no voice", lambda c: (c.pop("provider"), c.pop("voice")))
+if ("ERROR", "missing-required", "voice") in _found \
+        or ("WARN", "voice-needs-provider-pin", "provider") not in _found:
+    failures.append("no provider and no voice: expected the provider-pin WARN, not missing-required, got %s"
+                    % _found)
+if "voice-needs-provider-pin" not in V.SAVE_BLOCKING_CODES:
+    failures.append("voice-needs-provider-pin must block the save")
+for _provider, _lang in (("elevenlabs", "en"), ("deepgram", "en-US")):
+    expect_at("no voice on %s" % _provider, lambda c, p=_provider, l=_lang: (
+        c.update({"provider": p, "language": l}), c.pop("voice")), "ERROR", "missing-required", "voice")
+
+for _bad in ([], {}):
+    for _key, _expected in (("provider", ("ERROR", "bad-enum", "provider")),
+                            ("providerOverride", ("ERROR", "bad-enum", "providerOverride")),
+                            ("voice", ("ERROR", "bad-type", "voice"))):
+        _name = "%s as %r" % (_key, _bad)
+        _found = issues_or_crash(_name, lambda c, k=_key, b=_bad: c.__setitem__(k, b))
+        if _found and _expected not in _found:
+            failures.append("%s: expected %s, got %s" % (_name, _expected, _found))
+
 _top = {f["path"]: f for f in FIELDS["topLevel"]}
 _subs = {s["path"]: s for s in (_top.get("openaiSettings") or {}).get("subFields") or []}
 if (_subs.get("voice", {}).get("enum") != OPENAI_VOICES or _subs["voice"].get("default") != "cedar"

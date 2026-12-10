@@ -221,7 +221,9 @@ CONFIRM_FIRST_CODES = {"outbound-leftover-default"}
 # the save-refusing wiring above, plus
 # `no-hangup` — that one saves fine, but the runtime then tells the agent it cannot end a call, which is
 # never a config worth pasting. Its severity stays WARN in the report; only this gate treats it as fatal.
-SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup"}
+# `voice-needs-provider-pin` too: with neither sent, the save refuses the config unless the stored agent
+# runs on GPT-Live, which this cannot see.
+SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin"}
 
 # The booking skill's event-type link and invite variable (the server's rules: an absolute https URL; a
 # dotted variable name or a contact.custom.<title> reference).
@@ -498,7 +500,8 @@ def validate(cfg, fields, rep):
     forbidden = {f["path"]: f.get("reason", "") for f in fields.get("forbidden", [])}
     required = [p for p, f in toplevel.items() if f.get("required") is True]
     sent_provider = effective(cfg, "provider")
-    if sent_provider == OPENAI_PROVIDER:
+    provider_omitted = all(cfg.get(k) is None for k in ("provider", "providerOverride"))
+    if sent_provider == OPENAI_PROVIDER or provider_omitted:
         required.remove("voice")
 
     # -- required fields -----------------------------------------------------
@@ -506,6 +509,12 @@ def validate(cfg, fields, rep):
         v = cfg.get(p)
         if v is None or (isinstance(v, str) and not v.strip()):
             rep.err("missing-required", p, "Required field is missing, null, or empty (schema §2).")
+    voice = cfg.get("voice")
+    if provider_omitted and (voice is None or (isinstance(voice, str) and not voice.strip())):
+        rep.warn("voice-needs-provider-pin", "provider",
+                 "No provider and no voice: a save keeps the agent's stored provider, and `voice` is required "
+                 "unless that one is %s. Send provider, and voice unless it is %s (schema §2/§5)."
+                 % (OPENAI_PROVIDER, OPENAI_PROVIDER))
 
     # -- unknown / legacy / forbidden top-level keys -------------------------
     # NOTE: an unrecognized key is an ERROR here because the /validate endpoint (and this validator, its
@@ -526,7 +535,7 @@ def validate(cfg, fields, rep):
                          % (alias_of, alias_of, alias_of, alias_of))
                 allowed = toplevel.get(alias_of, {}).get("enum")
                 if allowed and cfg[key] is not None and cfg[key] not in allowed \
-                        and cfg[key] not in RETIRED_PROVIDER_IDS:
+                        and not is_retired_provider(cfg[key]):
                     rep.err("bad-enum", key, "Value %r not in %s (schema §2)." % (cfg[key], allowed))
             else:
                 rep.info("retired-field", key,
@@ -577,11 +586,11 @@ def validate(cfg, fields, rep):
         # checked per element below, so a scalar membership test here would reject every valid list.
         if str(f.get("type", "")).endswith("[]"):
             continue
-        if cfg[p] not in f["enum"] and not (p == "provider" and cfg[p] in RETIRED_PROVIDER_IDS):
+        if cfg[p] not in f["enum"] and not (p == "provider" and is_retired_provider(cfg[p])):
             rep.err("bad-enum", p, "Value %r not in %s (schema §2)." % (cfg[p], f["enum"]))
     for key in ("provider", "providerOverride"):
         retired = cfg.get(key)
-        if retired in RETIRED_PROVIDER_IDS:
+        if is_retired_provider(retired):
             rep.warn("retired-provider-id", key,
                      "%r is the retired id of %r: read as that here, but a save that sends it is refused. "
                      "Emit %r (schema §2)." % (retired, RETIRED_PROVIDER_IDS[retired], RETIRED_PROVIDER_IDS[retired]))
@@ -826,8 +835,9 @@ def validate(cfg, fields, rep):
     validate_openai_settings(cfg, rep, sent_provider)
 
     # -- voice ---------------------------------------------------------------
-    voice = cfg.get("voice")
-    if voice in OPENAI_VOICES:
+    if voice is not None and not isinstance(voice, str):
+        rep.err("bad-type", "voice", "Expected a voice ID string (schema §2).")
+    elif voice in OPENAI_VOICES:
         rep.err("voice-not-in-library", "voice",
                 "%r is a GPT-Live voice, not a voice-library ID — the save refuses it (VOICE_NOT_FOUND). A "
                 "GPT-Live agent sets it as openaiSettings.voice; `voice` takes a library ID "
@@ -917,9 +927,13 @@ def effective(cfg, field):
         if alias_of == field and cfg.get(key):
             value = cfg[key]
             break
-    if field == "provider" and isinstance(value, str):
-        return RETIRED_PROVIDER_IDS.get(value, value)
+    if field == "provider":
+        return RETIRED_PROVIDER_IDS.get(value, value) if isinstance(value, str) else None
     return value
+
+
+def is_retired_provider(value):
+    return isinstance(value, str) and value in RETIRED_PROVIDER_IDS
 
 
 def validate_openai_settings(cfg, rep, sent_provider):

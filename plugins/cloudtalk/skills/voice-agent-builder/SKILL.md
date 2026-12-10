@@ -129,16 +129,18 @@ say so and offer the nearest supported path, never fake it:
 `provider` and `llm` are the agent's stored values: filled at creation, **never re-selected** on save. An
 omitted one keeps whatever the agent (often a blank shell) has, so always emit both.
 
-- `provider`: plain code (`en`, `de`, …) → **`elevenlabs`** · Deepgram-exclusive (`en-US`, `pt-BR`,
-  …) → **`deepgram`** · a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram
-  can serve neither; an empty list changes nothing). With `secondaryLanguages`, a regional primary becomes
-  its plain code (`en-US` → `en`) or you ask: a multilingual set takes exact ElevenLabs codes only.
-- `openai-gpt-live-1` (OpenAI GPT-Live) is an option, but ElevenLabs is preferred: emit it only when the user
-  asks for GPT-Live, a GPT-Live voice or a GPT-Live-only model, never the retired `openai` (schema §5, §12).
-- `llm`: **`anthropic - claude-haiku-4-5`** for an agent doing real work (transfers, careful data
-  capture) — a trivial ElevenLabs agent would otherwise get the platform's lightweight pick. Any other
-  model must be offered by the provider (§4.2). Departing from the platform's picks deliberately?
-  `behavioral-guidance.md` §9.
+- `provider`: plain code (`en`, `de`, …) → **`elevenlabs`** · Deepgram-exclusive (`en-US`, `pt-BR`, …) →
+  **`deepgram`** · a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram can
+  serve neither; an empty list changes nothing; a GPT-Live agent serving every code keeps
+  `openai-gpt-live-1`). With `secondaryLanguages`, a regional primary becomes its plain code (`en-US` → `en`)
+  or you ask: a multilingual set takes exact ElevenLabs codes only.
+- `openai-gpt-live-1` (OpenAI GPT-Live) only when the user asks for GPT-Live, a GPT-Live voice or a
+  GPT-Live-only model, or the agent being edited already runs on it; otherwise ElevenLabs. Never the
+  retired `openai` (schema §5, §12).
+- `llm`: **`anthropic - claude-haiku-4-5`** on ElevenLabs and Deepgram (`openai - gpt-5.6-terra`, the
+  GPT-Live default, on GPT-Live) for an agent doing real work (transfers, careful data capture) — a trivial
+  ElevenLabs agent would otherwise get the platform's lightweight pick. Any other model must be offered by the
+  provider (§4.2). Departing from the platform's picks deliberately? `behavioral-guidance.md` §9.
 - never the retired `providerOverride` / `llmOverride` (aliases) or `hasOverrides` / `upgradeAvailable`.
 - emit `elevenLabsSettings` **only** when `provider` is ElevenLabs.
 - a fetched or pasted config's `optimizedSettings` is the platform's suggestion (response-only): mention a
