@@ -81,10 +81,13 @@ ELEVENLABS_MODELS = {
     "openai - gpt-4.1-nano", "openai - gpt-5", "openai - gpt-5-mini", "openai - gpt-5-nano",
     "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.4-mini",
     "openai - gpt-5.4-nano", "openai - gpt-5.5", "anthropic - claude-haiku-4-5",
-    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "google - gemini-2.5-flash",
+    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "anthropic - claude-sonnet-5",
+    "anthropic - claude-sonnet-5-5", "google - gemini-2.5-flash",
     "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
-    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.6-flash",
-    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b", "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.5-flash-lite",
+    "google - gemini-3.6-flash", "google - gemini-3.8-flash",
+    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b", "deepseek - deepseek-v41-flash",
+    "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
 }
 DEEPGRAM_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
@@ -223,8 +226,8 @@ CONFIRM_FIRST_CODES = {"outbound-leftover-default"}
 # `no-hangup` — that one saves fine, but the runtime then tells the agent it cannot end a call, which is
 # never a config worth pasting. Its severity stays WARN in the report; only this gate treats it as fatal.
 # `voice-needs-provider-pin` too: with neither sent, the save refuses the config unless the stored agent
-# runs on GPT-Live, which this cannot see. `languages-need-provider-pin` likewise: only GPT-Live takes the set.
-SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin", "languages-need-provider-pin"}
+# runs on GPT-Live, which this cannot see.
+SAVE_BLOCKING_CODES = SAVE_REFUSED_CODES | {"no-hangup", "voice-needs-provider-pin"}
 
 # The booking skill's event-type link and invite variable (the server's rules: an absolute https URL; a
 # dotted variable name or a contact.custom.<title> reference).
@@ -739,7 +742,6 @@ def validate(cfg, fields, rep):
         via = OPENAI_PROVIDER if sent_provider == OPENAI_PROVIDER else "elevenlabs"
         via_name = "GPT-Live" if via == OPENAI_PROVIDER else "ElevenLabs"
         seen = set()
-        needs_pin = False
         entries = [("language", lang)] + [("secondaryLanguages[%d]" % i, c) for i, c in enumerate(sec)]
         for where, code in entries if sec else []:
             if not isinstance(code, str) or not code or code.lower() in seen:
@@ -747,18 +749,14 @@ def validate(cfg, fields, rep):
             seen.add(code.lower())
             served_anywhere = any(provider_serves_language(p, code) for p in PROVIDER_LANGS)
             if served_anywhere and (code.lower() == "multi" or not provider_lists_language(via, code)):
+                gpt_live_way_out = ""
                 if provider_omitted and code.lower() != "multi" and provider_lists_language(OPENAI_PROVIDER, code):
-                    needs_pin = True
-                    continue
+                    gpt_live_way_out = "; an agent already on GPT-Live sends provider: %s" % OPENAI_PROVIDER
                 rep.err("multilingual-combination", where,
                         "%r cannot join a multilingual set — every code in it, the primary included, must be "
                         "one %s lists exactly, and `multi` stands only alone, or the save is refused with a "
-                        "422. Use the plain code (en-US → en, pt-BR → pt) (schema §4.3)." % (code, via_name))
-        if needs_pin:
-            rep.warn("languages-need-provider-pin", "provider",
-                     "No provider: only GPT-Live takes this multilingual set, and a save keeps the agent's stored "
-                     "provider. Send provider: %s, or use plain codes (en-US → en) for ElevenLabs (schema §4.3/§5)."
-                     % OPENAI_PROVIDER)
+                        "422. Use the plain code (en-US → en, pt-BR → pt)%s (schema §4.3)."
+                        % (code, via_name, gpt_live_way_out))
     elif sec is not None:
         rep.err("bad-type", "secondaryLanguages", "Expected a list of language codes (schema §3.7).")
 

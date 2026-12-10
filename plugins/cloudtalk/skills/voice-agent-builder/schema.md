@@ -63,7 +63,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `secondaryLanguages` | generate | string[] | ❌ | each provider-supported | Needs ElevenLabs + marks "complex"; **set `provider: "elevenlabs"`** when set (§5). An agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` and is checked against its own list (§4.3). |
 | `maxCallDuration` | generate | int | ✅ | minutes; **hard cap** — call is cut off when reached; no hard API cap, but keep it **≤ 120** (a value above that draws a recommendation warning, not a save refusal) | Required; the dashboard fills **30** if omitted (no 240 default). Set generous headroom, not a tight fit; ~20–30 min inbound, ~10–15 min outbound (behavioral §4.4). |
 | `temperature` | generate | float | ✅ | `0.0`–`1.0` | LLM sampling temperature. Baseline `0.5`; highly structured/deterministic flows may go lower (~`0.1`–`0.3`) (§7a-bis). |
-| `voice` | generate | string | ✅ (not on `openai-gpt-live-1`) | a voice ID in the library (§4.4) | Built-in premade set is global (self-contained). A GPT-Live agent speaks `openaiSettings.voice` instead (§12). |
+| `voice` | generate | string | ✅ (an update on `openai-gpt-live-1` may omit it) | a voice ID in the library (§4.4) | Built-in premade set is global (self-contained). A GPT-Live agent ignores it and speaks `openaiSettings.voice` (§12), but a connected create still requires one: send any library voice. |
 | `optimizeStreamingLatency` | generate | int | ✅ | `0`–`4` | ElevenLabs latency tuning. **The CloudTalk connection refuses a create without it**; the API itself doesn't demand the key and applies no default. Omitted from a full document (Expert-Mode paste, create) = **reset to `0`**, not preserved, so always emit it; the connected update keeps the stored value when it's omitted. Baseline `2`, never `4` (§7a-bis). Unlike `elevenLabsSettings` (omit-to-let-provider-default), this is not backfilled. |
 | `stability` | generate | float | ✅ | `0.0`–`1.0` | Voice stability. **Required and passed straight through to ElevenLabs — the API applies no default and does NOT backfill it**; omitting it fails the save. Baseline `0.3` (§7a-bis). |
 | `similarity` | generate | float | ✅ | `0.0`–`1.0` | Voice similarity boost. **Required and passed straight through to ElevenLabs — the API applies no default and does NOT backfill it**; omitting it fails the save. Baseline `0.7` (§7a-bis). |
@@ -132,7 +132,7 @@ never rely on the runtime fallback.
    including `2` — is a literal phone-number ID the company must own.**
 3. `direction == "inbound"` ⇒ `startSpeakingFirst` **must be `true`**.
 4. `temperature`, `stability`, `similarity` ∈ `[0, 1]`; `optimizeStreamingLatency` ∈ `[0, 4]`.
-5. `voice` must exist in the voice library — a GPT-Live voice name is not a library ID. An edit needs it unless the provider is `openai-gpt-live-1`; with `provider` omitted the validator cannot tell, so a missing `voice` is a save-blocking warning to send `provider`.
+5. `voice` must exist in the voice library — a GPT-Live voice name is not a library ID. An edit needs it unless the provider is `openai-gpt-live-1`; with `provider` omitted the validator cannot tell, so a missing `voice` is a save-blocking warning to send `provider`. A connected create (`cloudtalk_create_voice_agent`) requires it on every provider, `openai-gpt-live-1` included (§4.4).
 6. `llm` must be a model offered by the agent's `provider` (§4.2) — else `422` (`LLM_OVERRIDE_NOT_AVAILABLE_FOR_PROVIDER`; an unknown model is `LLM_OVERRIDE_INVALID`).
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
@@ -158,9 +158,9 @@ that, never emit it.
 
 ### 4.2 LLM models — canonical IDs (for `llm`)
 
-The API keeps a fixed **registry of 28 canonical models**. The wire format is a canonical id
-`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen`. **ElevenLabs offers 27,
-Deepgram 15 and GPT-Live 6: the ones marked ✅ in their column below.** The model must be one the agent's `provider`
+The API keeps a fixed **registry of 33 canonical models**. The wire format is a canonical id
+`"<vendor> - <model>"`, vendor ∈ `openai` | `anthropic` | `google` | `qwen` | `deepseek`.
+**ElevenLabs offers 32, Deepgram 15 and GPT-Live 6: the ones marked ✅ in their column below.** The model must be one the agent's `provider`
 offers or the save is refused with a `422`. Use the **canonical ID**; native/legacy masks are also accepted and
 normalized server-side (responses return the canonical ID).
 
@@ -189,14 +189,19 @@ normalized server-side (responses return the canonical ID).
 | `anthropic - claude-haiku-4-5` | ✅ | ✅ | — |
 | `anthropic - claude-sonnet-4-5` | ✅ | — | — |
 | `anthropic - claude-sonnet-4-6` | ✅ | — | — |
+| `anthropic - claude-sonnet-5` | ✅ | — | — |
+| `anthropic - claude-sonnet-5-5` | ✅ | — | — |
 | `google - gemini-2.5-flash` | ✅ | ✅ | — |
 | `google - gemini-2.5-flash-lite` | ✅ | — | — |
 | `google - gemini-3-flash-preview` | ✅ | ✅ | — |
 | `google - gemini-3.1-flash-lite` | ✅ | ✅ | — |
 | `google - gemini-3.5-flash` | ✅ | ✅ | — |
+| `google - gemini-3.5-flash-lite` | ✅ | — | — |
 | `google - gemini-3.6-flash` | ✅ | — | — |
+| `google - gemini-3.8-flash` | ✅ | — | — |
 | `qwen - qwen36-35b-a3b` | ✅ | — | — |
 | `qwen - qwen35-397b-a17b` | ✅ | — | — |
+| `deepseek - deepseek-v41-flash` | ✅ | — | — |
 
 > **Default pick:** `anthropic - claude-haiku-4-5` (offered by ElevenLabs and Deepgram) is the safe default
 > for an agent doing real work; a GPT-Live agent takes only its own column, default `openai - gpt-5.6-terra`.
@@ -240,8 +245,9 @@ normalized server-side (responses return the canonical ID).
 > Every code in the set, **the primary `language` included**, must be one ElevenLabs lists exactly, so a
 > regional variant (`en-US`, `en-GB`, `pt-BR`, `es-419`, …) cannot join it: use its plain code (`en`,
 > `pt`, `es`). A single-language agent is not held to this — ElevenLabs serves `en-US` through `en`.
-> A GPT-Live agent checks the set against its own list instead, so `en-US` can join it there; on every
-> provider `multi` is an agent's only language.
+> A GPT-Live agent checks the set against its own list instead, so `en-US` can join it there; with no
+> `provider` sent the validator checks ElevenLabs' list, so an agent already on GPT-Live sends
+> `provider: "openai-gpt-live-1"`. On every provider `multi` is an agent's only language.
 >
 > **Two distinct multilingual mechanisms — do not conflate them:**
 > - **ElevenLabs multilingual** is driven by **`secondaryLanguages`**, which needs `provider: "elevenlabs"`
@@ -279,7 +285,9 @@ iP95p4xoKVk53GoZ742B  (Chris — Male, American English; also ar, fr, hi, pt, sv
 - The language captions are **free-text labels, not a guarantee of per-language coverage** — a voice speaks
   whatever the agent's `language` is (E2 runs a German agent on an American-English-labelled voice).
 - Whatever you pick, `voice` must exist in the **agent's provider's** library or import fails (§3.5).
-- A GPT-Live agent needs no library voice: it speaks `openaiSettings.voice` (§12), and a GPT-Live voice name
+- A GPT-Live agent ignores `voice` and speaks `openaiSettings.voice` (§12). A connected create
+  (`cloudtalk_create_voice_agent`) still requires a library `voice`: send any one (the agent never speaks it),
+  and put the spoken voice in `openaiSettings.voice`; an update may omit `voice`. A GPT-Live voice name
   (`cedar`, `marin`, …) is never a library ID.
 
 ---
@@ -866,6 +874,8 @@ unknown-key checks run on every provider.
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
 - No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
+- The top-level `voice` is ignored on GPT-Live, but a connected create still requires a library voice: send
+  any one, and the spoken voice here (§4.4).
 - **Preserve-on-omit at the object level:** omit the object → the stored block is kept (a create fills
   `cedar` / `low`), so an absent block says nothing about the agent's voice; send it → it replaces the
   stored one, a key left out running with its default.

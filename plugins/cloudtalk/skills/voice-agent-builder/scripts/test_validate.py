@@ -1336,6 +1336,9 @@ for _provider, _language in (("deepgram", "en-US"), ("elevenlabs", "en")):
         failures.append("open_ai - gpt-4o-mini on %s: expected an INFO llm-native-mask only, got %s / %s / %s"
                         % (_provider, error_codes(_cfg), warn_codes(_cfg), info_codes(_cfg)))
 expect_clean("gemini-3.6-flash on ElevenLabs", lambda c: c.__setitem__("llm", "google - gemini-3.6-flash"))
+for _model in ("anthropic - claude-sonnet-5", "anthropic - claude-sonnet-5-5", "google - gemini-3.5-flash-lite",
+               "google - gemini-3.8-flash", "deepseek - deepseek-v41-flash"):
+    expect_clean("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m))
 expect_error("gemini-3.6-flash on Deepgram",
              lambda c: c.update({"provider": "deepgram", "language": "en-US", "llm": "google - gemini-3.6-flash"}),
              "llm-provider-mismatch")
@@ -1635,7 +1638,8 @@ if error_codes(_stored) or warn_codes(_stored):
 
 
 # 38) OpenAI GPT-Live (`openai-gpt-live-1`) has its own LLM, voice and language lists. The agent speaks
-# openaiSettings.voice, so it needs no library voice; `openai` is the retired id, read as the new one.
+# openaiSettings.voice, so a save needs no library voice (a connected create still sends one, which this
+# cannot tell from an update); `openai` is the retired id, read as the new one.
 OPENAI = "openai-gpt-live-1"
 OPENAI_MODELS = ["openai - gpt-5.4", "openai - gpt-5.4-mini", "openai - gpt-5.5", "openai - gpt-5.6-luna",
                  "openai - gpt-5.6-terra", "openai - gpt-6-astra"]
@@ -1752,12 +1756,17 @@ expect_at("multi is an agent's only language", openai_with(language="multi", sec
           "ERROR", "multilingual-combination", "language")
 _no_provider_en_us = lambda c: (c.pop("provider"), c.update({"language": "en", "secondaryLanguages": ["en-US"]}))
 expect_at("a set only GPT-Live takes, no provider sent", _no_provider_en_us,
-          "WARN", "languages-need-provider-pin", "provider")
-expect_no_code("a set only GPT-Live takes, no provider sent", _no_provider_en_us, "multilingual-combination")
-if "languages-need-provider-pin" not in V.SAVE_BLOCKING_CODES:
-    failures.append("languages-need-provider-pin must block the save")
+          "ERROR", "multilingual-combination", "secondaryLanguages[0]")
+_ml_cfg = copy.deepcopy(BASE)
+_no_provider_en_us(_ml_cfg)
+_ml_rep = V.Report()
+V.validate(_ml_cfg, FIELDS, _ml_rep)
+if not any(i.code == "multilingual-combination" and OPENAI in i.msg for i in _ml_rep.issues):
+    failures.append("multilingual-combination with no provider must name %s for an agent already on it" % OPENAI)
+expect_clean("a set only GPT-Live takes, on GPT-Live", openai_with(language="en", secondaryLanguages=["en-US"]))
 _pin_cfg = copy.deepcopy(BASE)
-_no_provider_en_us(_pin_cfg)
+_pin_cfg.pop("provider")
+_pin_cfg.pop("voice")
 _pin_rep = V.Report()
 V.validate(_pin_cfg, FIELDS, _pin_rep)
 _pin_out = capture_human(_pin_rep)
