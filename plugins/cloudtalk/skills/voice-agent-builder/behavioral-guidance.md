@@ -460,7 +460,8 @@ from those picks — and what each departure trades — is §9.
   any multilingual agent), and Deepgram via the single language code `multi` (Deepgram-only, which
   switches its listen model to `nova-3`). **Never route a multilingual request to Deepgram on your own** —
   emit `multi` only when the user explicitly asks for Deepgram multilingual, and then with
-  `provider: "deepgram"` (schema §4.3/§5).
+  `provider: "deepgram"` (schema §4.3/§5). GPT-Live (`openai-gpt-live-1`) is an option, but ElevenLabs is
+  preferred: set it only when the user asks for it (schema §5).
 - **Latency levers** (by impact): shorten `goalPrompt`; instruct **short sentences, especially the
   first of each turn**; convert small KBs to skills; only then a smaller LLM. 1–2 s/turn normal,
   < 3 s acceptable — don't promise less.
@@ -549,6 +550,8 @@ and usually the right one.
     Deepgram stays on Deepgram until you send the switch.
   - **A Deepgram-exclusive locale code ⇒ `deepgram`** (the platform's own pick too).
   - **A plain code ⇒ `elevenlabs`**, unless a single-language, no-KB agent wants Deepgram's latency (E4).
+  - **GPT-Live (`openai-gpt-live-1`) is an option, but ElevenLabs is preferred:** only when the user asks
+    for GPT-Live, a GPT-Live voice or a GPT-Live-only model (schema §5, §12).
 - **Never set `deepgram` on an agent with `secondaryLanguages`** — it saves only when Deepgram serves
   every code (any other is a `422 LANGUAGE_NOT_SUPPORTED`), and even then the agent cannot serve the extra
   languages.

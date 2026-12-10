@@ -54,7 +54,9 @@ anything else so your other choices are consistent:
   **explicit-only**: emit `language: "multi"` with `provider: "deepgram"` **only when the user asks for
   Deepgram multilingual**, never on your own. Deepgram + `secondaryLanguages` saves but cannot be served
   (schema §4.3/§5).
-- `llm`: **`anthropic - claude-haiku-4-5`** (offered by both providers) for any agent doing real work
+- **GPT-Live (`openai-gpt-live-1`) is an option, but ElevenLabs is preferred:** emit it only when the user
+  asks for GPT-Live, a GPT-Live voice or a GPT-Live-only model; its voice goes in `openaiSettings` (schema §12).
+- `llm`: **`anthropic - claude-haiku-4-5`** (offered by ElevenLabs and Deepgram) for any agent doing real work
   (transfers, careful data capture); the platform's own pick for a *trivial* ElevenLabs agent is the
   lightweight Qwen model (behavioral §7b). Any other model must be in the provider's column (§4.2).
 - Never emit the retired aliases `providerOverride` / `llmOverride`, or `hasOverrides` /

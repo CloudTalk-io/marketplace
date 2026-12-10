@@ -5,6 +5,23 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.6 — 2026-12-10
+
+- **`voice-agent-builder` knows OpenAI GPT-Live.** `provider` now also takes `openai-gpt-live-1`. It is an
+  option, but ElevenLabs is preferred: the skill emits it only when the user asks for GPT-Live, a GPT-Live
+  voice or a GPT-Live-only model. A GPT-Live agent speaks a voice from the new `openaiSettings` (schema §12:
+  31 voices, default `cedar`, and a `reasoningEffort` from `none` to `xhigh`, default `low`), so it needs no
+  library `voice`; it runs one of six models (default `openai - gpt-5.6-terra`) and serves `multi` plus every
+  ElevenLabs and Deepgram language.
+- **The validator checks the GPT-Live surface.** It refuses a model GPT-Live does not offer, and
+  `openai - gpt-6-astra` on ElevenLabs or Deepgram; a library voice ID in `openaiSettings.voice`, a GPT-Live
+  voice name as `voice`, an unknown `reasoningEffort` and an unknown `openaiSettings` key. An absent
+  `openaiSettings` keeps the agent's stored one, so it is not an error. The retired provider id `openai`
+  reads as `openai-gpt-live-1` with a warning that blocks the save, since the save refuses it.
+- The §4.2 model table gains a GPT-Live column and `openai - gpt-5.6-luna` (ElevenLabs, Deepgram) and
+  `openai - gpt-5.6-terra` (ElevenLabs); `check_docs_sync.py` now also checks that column and the
+  `openaiSettings` enums.
+
 ## 0.3.5 — 2026-12-04
 
 - **`voice-agent-builder` no longer talks about price.** The guidance weighed a stronger model, the

@@ -75,7 +75,7 @@ say so and offer the nearest supported path, never fake it:
 | File | Read it for |
 |---|---|
 | `generator-contract.md` | **Start here.** Emit policy: per-tier rules, the reference decision tree (reuse / fetch / substitute / ask / omit), the connected-mode write contract, output shape. |
-| `schema.md` | Field shapes, enums, dependency rules (§3), choosing provider/LLM and `optimizedSettings` (§5), `elevenLabsSettings` (§10), `tone`/`verbosity` (§11). |
+| `schema.md` | Field shapes, enums, dependency rules (§3), choosing provider/LLM and `optimizedSettings` (§5), `elevenLabsSettings` (§10), `tone`/`verbosity` (§11), `openaiSettings` (§12). |
 | `fields.json` | Machine spine — every field's `authoring` tier. The validator keys off it. |
 | `behavioral-guidance.md` | What makes a config *perform*: prompt architecture (§2), hangup (§4), language (§5), numeric settings (§7a-bis), overriding platform choices (§9), the §8 self-check. |
 | `referenced-resources.md` | **Only when a referenced feature is requested** — what each resource is, how to wire its ID, connected and Dashboard paths. |
@@ -133,6 +133,8 @@ omitted one keeps whatever the agent (often a blank shell) has, so always emit b
   …) → **`deepgram`** · a non-empty `secondaryLanguages` or `knowledgeBaseIds` → **`elevenlabs`** (Deepgram
   can serve neither; an empty list changes nothing). With `secondaryLanguages`, a regional primary becomes
   its plain code (`en-US` → `en`) or you ask: a multilingual set takes exact ElevenLabs codes only.
+- `openai-gpt-live-1` (OpenAI GPT-Live) is an option, but ElevenLabs is preferred: emit it only when the user
+  asks for GPT-Live, a GPT-Live voice or a GPT-Live-only model, never the retired `openai` (schema §5, §12).
 - `llm`: **`anthropic - claude-haiku-4-5`** for an agent doing real work (transfers, careful data
   capture) — a trivial ElevenLabs agent would otherwise get the platform's lightweight pick. Any other
   model must be offered by the provider (§4.2). Departing from the platform's picks deliberately?
