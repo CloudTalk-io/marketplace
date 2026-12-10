@@ -1843,9 +1843,12 @@ def print_human(rep, src_label):
     if save_refused:
         print("%s The warning above blocks the save — fix it before pasting (the message names the way out)."
               % glyph["WARN"])
-    elif save_blocked:
+    elif any(i.code == "no-hangup" for i in rep.issues):
         print("%s The warning above must be fixed before pasting — the config saves, but ships an agent "
               "that cannot end a call (the message names the way out)." % glyph["WARN"])
+    elif save_blocked:
+        print("%s The warning above must be fixed before pasting — send provider explicitly (the message "
+              "names the way out)." % glyph["WARN"])
 
     print("-" * 64)
     print("Summary: %d error(s), %d warning(s)." % (rep.n_errors, rep.n_warnings))

@@ -464,6 +464,10 @@ _no_hangup = copy.deepcopy(BASE)
 _no_hangup["scenarios"][0].pop("enabled")
 if "no-hangup" not in warn_codes(_no_hangup):
     failures.append("a hangup scenario with no `enabled` must not count as end_call coverage (absent == disabled)")
+_nh_rep = V.Report()
+V.validate(_no_hangup, FIELDS, _nh_rep)
+if "cannot end a call" not in capture_human(_nh_rep):
+    failures.append("a no-hangup warning must say the agent cannot end a call")
 
 # 13) A save-blocking warning must be reported even when the config also needs a resource — and must not
 # be summarised as a mere behavioural warning.
@@ -1749,6 +1753,15 @@ expect_at("a set only GPT-Live takes, no provider sent", _no_provider_en_us,
 expect_no_code("a set only GPT-Live takes, no provider sent", _no_provider_en_us, "multilingual-combination")
 if "languages-need-provider-pin" not in V.SAVE_BLOCKING_CODES:
     failures.append("languages-need-provider-pin must block the save")
+_pin_cfg = copy.deepcopy(BASE)
+_no_provider_en_us(_pin_cfg)
+_pin_rep = V.Report()
+V.validate(_pin_cfg, FIELDS, _pin_rep)
+_pin_out = capture_human(_pin_rep)
+if "cannot end a call" in _pin_out:
+    failures.append("a provider-pin warning must not be reported as an agent that cannot end a call")
+if "must be fixed before pasting" not in _pin_out:
+    failures.append("a provider-pin warning must still say it blocks pasting")
 expect_error("a set only GPT-Live takes, on ElevenLabs",
              lambda c: c.update({"language": "en", "secondaryLanguages": ["en-US"]}), "multilingual-combination")
 _langs = getattr(V, "OPENAI_LANGS", set())
