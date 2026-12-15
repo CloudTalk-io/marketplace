@@ -86,7 +86,7 @@ DEEPGRAM_MODELS = {
     "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
     "openai - gpt-5.4-nano", "openai - gpt-5.6-luna", "openai - gpt-oss-20b",
     "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash", "google - gemini-3-flash-preview",
-    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "nvidia - nemotron-3.5-lightning-30b-a3b",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash",
 }
 # schema.md §4.2 — legacy aliases: accepted on input but normalized to a canonical ID on save.
 LEGACY_LLM_ALIASES = {
@@ -103,12 +103,11 @@ LEGACY_LLM_ALIASES = {
     "google - gemini-2.0-flash-lite": "google - gemini-3.5-flash-lite",
     "google - gemini-1.5-pro": "google - gemini-3.5-flash",
 }
-# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`, and the two models it runs through
-# other hosts carry that host's path; the API maps each back to the canonical ID. Only a model Deepgram offers
-# has one.
+# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`, and the model it runs through
+# another host carries that host's path; the API maps each back to the canonical ID. Only a model Deepgram
+# offers has one.
 DEEPGRAM_HOSTED_MASKS = {
     "openai - gpt-oss-20b": "groq - openai/gpt-oss-20b",
-    "nvidia - nemotron-3.5-lightning-30b-a3b": "nvidia - nvidia/nemotron-3.5-lightning-30b-a3b",
 }
 
 

@@ -1690,7 +1690,7 @@ _ELEVENLABS_ONLY = {
     "google - gemini-3.8-flash", "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b",
     "deepseek - deepseek-v41-flash",
 }
-_DEEPGRAM_ONLY = {"openai - gpt-oss-20b", "nvidia - nemotron-3.5-lightning-30b-a3b"}
+_DEEPGRAM_ONLY = {"openai - gpt-oss-20b"}
 if V.ELEVENLABS_MODELS != _BOTH | _ELEVENLABS_ONLY:
     failures.append("ELEVENLABS_MODELS must mirror the API: missing %s, extra %s"
                     % (sorted((_BOTH | _ELEVENLABS_ONLY) - V.ELEVENLABS_MODELS),
@@ -1714,9 +1714,7 @@ expect_error("a model only the OpenAI realtime provider runs",
              lambda c: c.__setitem__("llm", "openai - gpt-6-astra"), "llm-invalid")
 # Deepgram's own spelling of a model, normalized to the canonical ID on save.
 for _mask, _canonical in (("open_ai - gpt-5.6-luna", "openai - gpt-5.6-luna"),
-                          ("groq - openai/gpt-oss-20b", "openai - gpt-oss-20b"),
-                          ("nvidia - nvidia/nemotron-3.5-lightning-30b-a3b",
-                           "nvidia - nemotron-3.5-lightning-30b-a3b")):
+                          ("groq - openai/gpt-oss-20b", "openai - gpt-oss-20b")):
     if V.NATIVE_LLM_MASKS.get(_mask) != _canonical:
         failures.append("native mask %r must normalize to %r, got %r"
                         % (_mask, _canonical, V.NATIVE_LLM_MASKS.get(_mask)))
