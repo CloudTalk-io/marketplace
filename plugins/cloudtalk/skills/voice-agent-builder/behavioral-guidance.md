@@ -400,7 +400,8 @@ tier — `referenced-resources.md`). What this **cannot** do:
   creates them first ([referenced-resources](./referenced-resources.md)).
 - A KB needs **ElevenLabs** (Deepgram cannot serve it) and marks the agent "complex", so the platform's
   own LLM pick is Haiku 4.5. Linking one never changes the stored `provider`/`llm` — set
-  `provider: "elevenlabs"` in the same config (`schema.md` §5).
+  `provider: "elevenlabs"` in the same config (`schema.md` §5). The exception is GPT-Live: an agent on
+  `openai-gpt-live-1` keeps its KBs and stays there, but reads a KB only as inline text.
 - **ElevenLabs serves KBs through RAG** (long docs; retrieved chunks appended each turn). Text-only,
   simple layout.
 - **Tiny KBs (~a screenful) are better as a custom skill** (lower latency).
@@ -425,7 +426,7 @@ where an omitted knob simply lets the provider's own default apply.
 | `temperature` | **0.5 baseline.** Highly structured/deterministic flows may go lower (~0.1–0.3); up to **0.7** for a deliberately conversational agent. **Above 0.7 the validator warns:** phrasing drifts and instruction-following degrades, which shows up first on the steps that matter (transfers, data capture). |
 | `optimizeStreamingLatency` | **2 baseline** for realtime. **Never 4** — level 4 disables the TTS text normalizer (numbers/dates mispronounced; defeats §7c). |
 | `elevenLabsSettings.turnEagerness` | `normal` default. `patient` for **data-collection/forms** (numbers/emails/spelling) so the agent doesn't cut callers off; `eager` for **snappy Q&A** / short-turn support. |
-| `elevenLabsSettings.speculativeTurn` | Cuts perceived latency; costs extra LLM tokens (discarded when the caller keeps talking) and carries a **small risk on interruption-heavy calls**. Leave unset to accept the provider default. |
+| `elevenLabsSettings.speculativeTurn` | Cuts perceived latency by drafting the reply before the caller has finished (the draft is dropped when they keep talking); carries a **small risk on interruption-heavy calls**. Leave unset to accept the provider default. |
 | `elevenLabsSettings.asrKeywords` | Niche brand/product/person names the STT mishears. Short terms (~50 keyterms ≤20 chars). Pair with the canonical-name list in the prompt (§7c). |
 | `elevenLabsSettings.turnModel` | `turn_v3` is safe through the platform (the ASR model is pinned for you); it is also the provider's own default. |
 | `elevenLabsSettings.vad` | `vad.background_voice_detection` — filters background **voices** (TV, bystanders). Enable for consumer/home calls; leave unset for quiet office. |
@@ -438,8 +439,8 @@ where an omitted knob simply lets the provider's own default apply.
 
 ### 7b. Model, provider & latency
 
-How the platform would pick provider and model, and what a "trivial" agent costs you. **When** to depart
-from those picks — and what each departure costs — is §9.
+How the platform would pick provider and model, and what a "trivial" agent gives up. **When** to depart
+from those picks — and what each departure trades — is §9.
 
 - **Model floor** (`schema.md` §5): `llm` is the agent's stored model — filled at creation, never
   re-selected — so an omitted `llm` keeps whatever the agent (often a blank shell) got, and for a
@@ -447,19 +448,28 @@ from those picks — and what each departure costs — is §9.
   KB, no secondary langs, <1 tool, <3 transfer rules, <3 scenarios, goalPrompt < 1500 chars). The **tool
   count sums enabled `skills.custom` entries and scenarios with `action == "toolCall"`** — either kind on
   its own counts toward "≥1 custom tool". Always emit `llm`; on any agent doing real work (transfers, data
-  capture) set `"anthropic - claude-haiku-4-5"`. Small/nano-class models fail at
-  transfers/tools/name-capture. Don't downgrade for cost — `optimizedSettings` may list Qwen
-  afterwards; that is the cost-lean option, not a fix.
+  capture) set `"anthropic - claude-haiku-4-5"` on ElevenLabs and Deepgram (`"openai - gpt-5.6-terra"`, the
+  GPT-Live default, on GPT-Live). Small/nano-class models fail at
+  transfers/tools/name-capture. Don't move such an agent down to the lightweight model — `optimizedSettings`
+  may list Qwen afterwards; that is the platform's lighter default, not a fix.
+- **No price talk.** Model, provider and speech settings are weighed by latency and by how reliably the
+  agent handles transfers, tools and data capture, never by price. Never tell the user that a choice costs
+  more, saves money, uses more tokens or changes their bill, and never claim the opposite either: what an
+  account pays is not documented here. A pricing question goes to their CloudTalk contact.
 - **Provider fit:** language-based — plain langs → `elevenlabs`; Deepgram-exclusive codes → `deepgram`;
   a non-empty `secondaryLanguages` or a KB → `elevenlabs`. Always emit `provider`; choose `deepgram` on a plain
   language only for a single-language, no-KB agent where latency matters (E4). **Multilingual:** whenever
-  `secondaryLanguages` is non-empty, `provider` **must** be `"elevenlabs"` — a save keeps the stored provider
+  `secondaryLanguages` is non-empty, `provider` **must** be `"elevenlabs"` (unless the agent is on GPT-Live, or
+  asked to be, and GPT-Live serves every code: it keeps `"openai-gpt-live-1"`) — a save keeps the stored provider
   when none is sent, and Deepgram cannot serve secondary languages (it saves, then fails the caller).
   There are **two distinct multilingual mechanisms**: ElevenLabs via `secondaryLanguages` (the default for
-  any multilingual agent), and Deepgram via the single language code `multi` (Deepgram-only, which
-  switches its listen model to `nova-3`). **Never route a multilingual request to Deepgram on your own** —
+  any multilingual agent), and Deepgram via the single language code `multi` (not on ElevenLabs; on
+  Deepgram it switches the listen model to `nova-3`, and GPT-Live takes it too). **Never route a
+  multilingual request to Deepgram on your own** —
   emit `multi` only when the user explicitly asks for Deepgram multilingual, and then with
-  `provider: "deepgram"` (schema §4.3/§5).
+  `provider: "deepgram"` (schema §4.3/§5). GPT-Live (`openai-gpt-live-1`) only when the user asks for
+  GPT-Live, a GPT-Live voice or a GPT-Live-only model, or the agent being edited already runs on it; otherwise
+  the provider fit above (schema §5).
 - **Latency levers** (by impact): shorten `goalPrompt`; instruct **short sentences, especially the
   first of each turn**; convert small KBs to skills; only then a smaller LLM. 1–2 s/turn normal,
   < 3 s acceptable — don't promise less.
@@ -535,19 +545,23 @@ and usually the right one.
   exactly the steps the lightweight pick fumbles (§7b), and nothing warns you at save time.
 - **Safe values:** canonical model IDs only (`schema.md` §4.2), and the model **must be offered by the
   agent's `provider`** — a mismatch is refused at save (`422`), so decide the provider first (§7b).
-  `anthropic - claude-haiku-4-5` is the general-purpose choice for a small-but-important agent.
-- **Consequences:** more cost per minute and more latency per turn than the lightweight pick, bought in
-  exchange for instruction-following that holds under pressure. The trade only runs one way — **don't
-  choose downward** to save money on an agent that transfers calls or captures data.
+  `anthropic - claude-haiku-4-5` is the general-purpose choice for a small-but-important agent on ElevenLabs
+  and Deepgram; on GPT-Live, `openai - gpt-5.6-terra` (its default).
+- **Consequences:** more latency per turn than the lightweight pick, bought in exchange for
+  instruction-following that holds under pressure. The trade only runs one way — **don't choose downward**
+  on an agent that transfers calls or captures data. Price is not part of this trade (§7b).
 
 ### `provider` — dictated by language, not preference
 
 - **What to set:** language decides it (`schema.md` §5).
-  - **A non-empty `secondaryLanguages` or a KB ⇒ always `elevenlabs`** (an empty list changes nothing).
-    Multilingual and knowledge bases are served only there, and a re-saved agent whose stored provider is
-    Deepgram stays on Deepgram until you send the switch.
+  - **A non-empty `secondaryLanguages` or a KB ⇒ always `elevenlabs`** (an empty list changes nothing; an
+    agent on GPT-Live, or asked to be, keeps `openai-gpt-live-1` when GPT-Live serves every code).
+    Deepgram serves neither, and a re-saved agent whose stored provider is Deepgram stays on Deepgram
+    until you send the switch. A GPT-Live agent reads a KB only as inline text.
   - **A Deepgram-exclusive locale code ⇒ `deepgram`** (the platform's own pick too).
   - **A plain code ⇒ `elevenlabs`**, unless a single-language, no-KB agent wants Deepgram's latency (E4).
+  - **GPT-Live (`openai-gpt-live-1`)** only when the user asks for GPT-Live, a GPT-Live voice or a
+    GPT-Live-only model, or the agent being edited already runs on it; otherwise the rules above (schema §5, §12).
 - **Never set `deepgram` on an agent with `secondaryLanguages`** — it saves only when Deepgram serves
   every code (any other is a `422 LANGUAGE_NOT_SUPPORTED`), and even then the agent cannot serve the extra
   languages.

@@ -5,7 +5,7 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
-## 0.3.5 — 2026-12-03
+## 0.3.7 — 2026-12-15
 
 - **`voice-agent-builder` sets the speaking speed.** `elevenLabsSettings.speed` (`0.7` to `1.2`, unset plays
   the natural `1.0`) is now the user's choice rather than a platform setting. The guidance leaves it unset
@@ -22,14 +22,44 @@ marketplace (Check for updates, or Sync automatically).
   detection switched on without a message, and a translation for a language that is not one of the
   agent's secondary languages. It also checks each new setting's type. An agent without them validates
   as before.
-- **More LLMs available: 40 in all, 39 on ElevenLabs and 16 on Deepgram.** New on ElevenLabs: GPT-5.6 Luna,
-  GPT-5.6 Terra, GPT-6 Luna, GPT-6.1 Terra, Claude Haiku 5.5, Claude Sonnet 5, Claude Sonnet 5.5, Claude
-  Opus 4.6, 4.7, 4.8 and 5, Gemini 3.5 Flash Lite, Gemini 3.8 Flash and DeepSeek Flash 4.1. New on
-  Deepgram: GPT-5.6 Luna and gpt-oss 20B. The validator accepts each on the
-  providers that offer it, and Deepgram's own spelling of the new Deepgram models. Qwen3.5 397B and
-  DeepSeek Flash 4.1 are not available to ElevenLabs agents of companies whose data stays in the EU.
+- **More LLMs available: 41 in all, 39 on ElevenLabs, 16 on Deepgram and 6 on GPT-Live.** New on
+  ElevenLabs: GPT-6 Luna, GPT-6.1 Terra, Claude Haiku 5.5 and Claude Opus 4.6, 4.7, 4.8 and 5. New on
+  Deepgram: gpt-oss 20B. The validator accepts each on the providers that offer it, and Deepgram's own
+  spelling of its models. Qwen3.5 397B and DeepSeek Flash 4.1 are not available to ElevenLabs agents of
+  companies whose data stays in the EU.
 - **Retired Gemini names now map to current models:** `google - gemini-1.5-pro` saves as Gemini 3.5 Flash
   and `google - gemini-2.0-flash-lite` as Gemini 3.5 Flash Lite, as the platform does.
+
+## 0.3.6 — 2026-12-10
+
+- **`voice-agent-builder` knows OpenAI GPT-Live.** `provider` now also takes `openai-gpt-live-1`. It is an
+  option, but ElevenLabs is preferred: the skill emits it only when the user asks for GPT-Live, a GPT-Live
+  voice or a GPT-Live-only model, or the agent being edited already runs on it. A GPT-Live agent speaks a
+  voice from the new `openaiSettings` (schema §12: 31 voices, default `cedar`, and a `reasoningEffort` from
+  `none` to `xhigh`, default `low`) and ignores the library `voice`: a connected create still sends one (any
+  library voice; the agent never speaks it), an update may omit it. It runs one of six models (default
+  `openai - gpt-5.6-terra`) and serves `multi` plus every ElevenLabs and Deepgram language.
+- Creating or saving a GPT-Live agent from a connected chat needs the matching CloudTalk MCP update to be
+  live.
+- **The validator checks the GPT-Live surface.** It refuses a model GPT-Live does not offer, and
+  `openai - gpt-6-astra` on ElevenLabs or Deepgram; a library voice ID in `openaiSettings.voice`, a GPT-Live
+  voice name as `voice`, an unknown `reasoningEffort` and an unknown `openaiSettings` key. An absent
+  `openaiSettings` keeps the agent's stored one, so it is not an error. The retired provider id `openai`
+  reads as `openai-gpt-live-1` with a warning that blocks the save, since the save refuses it.
+- The §4.2 model table gains a GPT-Live column, `openai - gpt-5.6-luna` (ElevenLabs, Deepgram),
+  `openai - gpt-5.6-terra` (ElevenLabs) and five more ElevenLabs models: `anthropic - claude-sonnet-5`,
+  `anthropic - claude-sonnet-5-5`, `google - gemini-3.5-flash-lite`, `google - gemini-3.8-flash` and
+  `deepseek - deepseek-v41-flash` (33 in all, ElevenLabs 32); `check_docs_sync.py` now also checks that
+  column and the `openaiSettings` enums.
+
+## 0.3.5 — 2026-12-04
+
+- **`voice-agent-builder` no longer talks about price.** The guidance weighed a stronger model, the
+  lightweight one and a speculative turn by what they cost, and that cost is CloudTalk's provider bill,
+  not what an account pays, so the skill could tell a user that a better model would cost them more. Model,
+  provider and speech settings are now weighed by latency and by how reliably the agent handles transfers,
+  tools and data capture, and the skill never tells the user that a choice costs more, saves money or
+  changes their bill: a pricing question goes to their CloudTalk contact.
 
 ## 0.3.4 — 2026-11-24
 
