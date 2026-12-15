@@ -125,7 +125,9 @@ called. Only the get and write responses carry the numeric one: `voice_agent.voi
 - **The create demands the full set of required scalars.** `agentName`, `direction`,
   `defaultOutboundNumberId`, `language`, `maxCallDuration`, `temperature`, `voice`,
   `optimizeStreamingLatency`, `stability`, `similarity`, `startSpeakingFirst` and `goalPrompt`. A partial
-  create payload comes back as *missing required*.
+  create payload comes back as *missing required*. `voice` is required on a GPT-Live create too, though the
+  agent ignores it: send any library voice and the spoken one in `openaiSettings.voice`; an update may omit
+  `voice` (`schema.md` §4.4, §12).
 - **On a full-document save (Expert Mode, or the create), omission is not neutral, and not uniform** —
   one habit covers all three cases: send back the document `cloudtalk_get_voice_agent` gave you, modified.
   (The connected update is the exception: it merges, so there you send only the change, as above.)
