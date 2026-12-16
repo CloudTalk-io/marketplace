@@ -1813,9 +1813,12 @@ expect_at("none on gpt-6-astra",
 expect_at("the llmOverride alias decides the backend model",
           openai_with(llmOverride="openai - gpt-6-astra", openaiSettings={"reasoningEffort": "none"}),
           "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
-expect_no_code("an effort with no llm sent is left to the stored model",
-               lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "minimal"})),
+expect_no_code("an effort some model accepts, with no llm sent, is left to the stored model",
+               lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "none"})),
                "reasoning-effort-llm-mismatch")
+expect_at("minimal with no llm sent, which no GPT-Live model accepts",
+          lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "minimal"})),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
 if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in OPENAI_MODELS):
     failures.append("OPENAI_REASONING_EFFORTS_BY_MODEL needs one row per GPT-Live model")
 # GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.

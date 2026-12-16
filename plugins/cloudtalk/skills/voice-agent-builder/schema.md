@@ -916,7 +916,8 @@ unknown-key checks run on every provider.
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
   Each model accepts only some of them, and the save refuses the rest
-  (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`, checked when `llm` is sent):
+  (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`, checked when `llm` is sent; with no
+  `llm`, only an effort no model accepts is refused):
 
   | `llm` | Accepted `reasoningEffort` |
   |---|---|

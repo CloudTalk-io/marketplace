@@ -1009,8 +1009,15 @@ def is_retired_provider(value):
 
 def check_reasoning_effort_for_llm(effort, llm, rep):
     """schema.md §12 — an effort of the enum that the backend model does not accept. Without an `llm` the
-    stored model decides, which this cannot see; a model without a row is left to the LLM checks."""
-    if not (isinstance(effort, str) and effort in OPENAI_REASONING_EFFORTS and isinstance(llm, str)):
+    stored model decides, which this cannot see, unless no model accepts the effort at all; a model without a
+    row is left to the LLM checks."""
+    if not (isinstance(effort, str) and effort in OPENAI_REASONING_EFFORTS):
+        return
+    if not isinstance(llm, str):
+        if not any(effort in allowed for allowed in OPENAI_REASONING_EFFORTS_BY_MODEL.values()):
+            rep.err("reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort",
+                    "%r is a reasoning effort no GPT-Live model accepts — the save refuses it (schema §12)."
+                    % effort)
         return
     model = llm.split(" - ", 1)[1] if " - " in llm else llm
     allowed = OPENAI_REASONING_EFFORTS_BY_MODEL.get(model)
