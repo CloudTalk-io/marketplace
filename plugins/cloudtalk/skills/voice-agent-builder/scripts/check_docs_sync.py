@@ -211,7 +211,7 @@ def check_effort_table(schema_text):
     if start is None:
         return ["schema.md: could not find the §12 per-model reasoningEffort table"]
     every = V.OPENAI_SETTING_ENUMS["reasoningEffort"]
-    documented = {}
+    documented, problems = {}, []
     for line in lines[start + 2:]:
         if not line.strip().startswith("|"):
             break
@@ -219,9 +219,15 @@ def check_effort_table(schema_text):
         values = set(re.findall(r"`([^`]+)`", cells[1]))
         accepted = every - values if cells[1].startswith("every value but") else values
         for model in re.findall(r"`([^`]+)`", cells[0]):
-            documented[model.split(" - ", 1)[1] if " - " in model else model] = accepted
+            if not model.startswith("openai - "):
+                problems.append("schema.md §12: `%s` is not an `openai - ` model" % model)
+                continue
+            name = model[len("openai - "):]
+            if name in documented:
+                problems.append("schema.md §12: `%s` is listed in more than one row" % model)
+            documented[name] = accepted
     code = {m: set(a) for m, a in V.OPENAI_REASONING_EFFORTS_BY_MODEL.items()}
-    problems = compare("reasoningEffort table models", set(documented), set(code),
+    problems += compare("reasoningEffort table models", set(documented), set(code),
                        "schema.md §12", "validate_config.OPENAI_REASONING_EFFORTS_BY_MODEL")
     for model in sorted(set(documented) & set(code)):
         problems += compare("reasoningEffort for %s" % model, documented[model], code[model],
