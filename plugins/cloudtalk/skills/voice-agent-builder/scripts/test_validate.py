@@ -1828,6 +1828,8 @@ expect_no_code("the effort is not checked when no provider is sent",
                "reasoning-effort-llm-mismatch")
 expect_at("minimal with an empty llm", openai_with(llm="", openaiSettings={"reasoningEffort": "minimal"}),
           "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_at("minimal with a whitespace-only llm", openai_with(llm="   ", openaiSettings={"reasoningEffort": "minimal"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
 expect_error("llm as a list with an effort on GPT-Live",
              openai_with(llm=["openai - gpt-6-astra"], openaiSettings={"reasoningEffort": "none"}), "bad-type")
 if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in V.OPENAI_MODELS):
