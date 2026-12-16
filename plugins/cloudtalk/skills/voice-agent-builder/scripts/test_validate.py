@@ -1819,7 +1819,16 @@ expect_no_code("an effort some model accepts, with no llm sent, is left to the s
 expect_at("minimal with no llm sent, which no GPT-Live model accepts",
           lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "minimal"})),
           "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
-if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in OPENAI_MODELS):
+expect_no_code("the effort is not checked on another provider",
+               lambda c: c.update({"llm": "openai - gpt-5.5", "openaiSettings": {"reasoningEffort": "minimal"}}),
+               "reasoning-effort-llm-mismatch")
+expect_no_code("the effort is not checked when no provider is sent",
+               lambda c: (c.pop("provider", None),
+                          c.update({"llm": "openai - gpt-5.5", "openaiSettings": {"reasoningEffort": "minimal"}})),
+               "reasoning-effort-llm-mismatch")
+expect_error("llm as a list with an effort on GPT-Live",
+             openai_with(llm=["openai - gpt-6-astra"], openaiSettings={"reasoningEffort": "none"}), "bad-type")
+if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in V.OPENAI_MODELS):
     failures.append("OPENAI_REASONING_EFFORTS_BY_MODEL needs one row per GPT-Live model")
 # GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.
 expect_no_warn("knowledge base on GPT-Live needs no ElevenLabs pin",
