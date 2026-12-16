@@ -137,8 +137,8 @@ never rely on the runtime fallback.
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
    call is dispatched — recommend ≤ `90`. Omitted preserves the stored value.
-9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
-10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} (§12).
+9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
+10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12).
 11. Skill / scenario rules — §6 / §7.
 
 > The only *structural* validation on the outbound number is rules 1–2 — nothing here checks that the
@@ -220,6 +220,11 @@ normalized server-side (responses return the canonical ID).
 > ElevenLabs serves there with zero data retention. `qwen - qwen35-397b-a17b` and
 > `deepseek - deepseek-v41-flash` are refused with a `422` for such an agent; the validator cannot see the
 > company's residency, so pick another model when the user's data must stay in the EU.
+>
+> **Gemini 2.5 on ElevenLabs:** ElevenLabs retired `google - gemini-2.5-flash` and
+> `google - gemini-2.5-flash-lite`, so an ElevenLabs agent set to either runs Gemini 3.5 Flash
+> (`google - gemini-3.5-flash`) or Gemini 3.5 Flash Lite (`google - gemini-3.5-flash-lite`). Both ids stay
+> valid and the agent keeps the one it was saved with; a Deepgram agent still runs `google - gemini-2.5-flash`.
 >
 > An `llm` is valid only if the agent's `provider` offers it (e.g. `openai - gpt-5` on a Deepgram agent →
 > `422`). When you change `provider`, check the `llm` against the new column.
@@ -789,7 +794,9 @@ company-scoped reference (`toolReferenceId`, `agentId`, `groupId`, `knowledgeBas
 
 Optional object exposing ElevenLabs `conversation_config` knobs. Meaningful only when the agent's
 `provider` is `elevenlabs` (ignored on Deepgram). Every knob is **omit-to-let-provider-default**: leave a
-field unset to accept ElevenLabs' own default, and set one **only to solve a specific problem** —
+field unset to accept ElevenLabs' own default (except `speed` and the `mergeWithDefaultIgnoreTerms` /
+`noisyEnvironmentDetection` switches, which are always sent: an unset `speed` as `1.0`, an unset switch as
+off), and set one **only to solve a specific problem** —
 turn-taking that cuts callers off or lags, background noise/voices, mis-heard brand names, backchannel
 that interrupts, ambience, a speaking pace that suits the callers, or a noisy line. **When to reach
 for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when).
@@ -908,6 +915,14 @@ unknown-key checks run on every provider.
   `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`).
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
+  Each model accepts only some of them, and the save refuses the rest
+  (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`, checked when `llm` is sent):
+
+  | `llm` | Accepted `reasoningEffort` |
+  |---|---|
+  | `openai - gpt-5.4`, `openai - gpt-5.4-mini`, `openai - gpt-5.5`, `openai - gpt-5.6-luna`, `openai - gpt-5.6-terra` | every value but `minimal` |
+  | `openai - gpt-6-astra` | `low`, `medium`, `high`, `xhigh` |
+
 - No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
 - The top-level `voice` is ignored on GPT-Live, but a connected create still requires a library voice: send
   any one, and the spoken voice here (§4.4).

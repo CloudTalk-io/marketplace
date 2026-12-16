@@ -19,9 +19,12 @@ marketplace (Check for updates, or Sync automatically).
   language, with one entry in `noisyEnvironmentMessageTranslations` per secondary language. It is an
   ElevenLabs Enterprise feature, which CloudTalk's voice workspace has.
 - **The validator refuses what the save refuses** for the new settings: a speed outside `0.7` to `1.2`,
-  detection switched on without a message, and a translation for a language that is not one of the
-  agent's secondary languages. It also checks each new setting's type. An agent without them validates
-  as before.
+  detection switched on without a message, a blank translation, and a translation for a language that is
+  not one of the agent's secondary languages. It also checks each new setting's type. An agent without
+  them validates as before.
+- **GPT-Live reasoning effort follows the model.** The validator refuses a `reasoningEffort` the agent's
+  `llm` does not accept, as the save does: `minimal` on every GPT-Live model, and `none` on
+  `openai - gpt-6-astra`.
 - **More LLMs available: 41 in all, 39 on ElevenLabs, 16 on Deepgram and 6 on GPT-Live.** New on
   ElevenLabs: GPT-6 Luna, GPT-6.1 Terra, Claude Haiku 5.5 and Claude Opus 4.6, 4.7, 4.8 and 5. New on
   Deepgram: gpt-oss 20B. The validator accepts each on the providers that offer it, and Deepgram's own

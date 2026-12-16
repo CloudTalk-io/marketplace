@@ -608,7 +608,15 @@ expect_error("a translation on a single-language agent",
 expect_error("noisyEnvironmentMessageTranslations as a list",
              multilingual_els(noisyEnvironmentMessageTranslations=["es"]), "bad-type")
 expect_error("a blank translation",
-             multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "bad-type")
+             multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "missing-required")
+expect_no_code("a blank translation is not a type error",
+               multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "bad-type")
+expect_error("a translation as a number",
+             multilingual_els(noisyEnvironmentMessageTranslations={"es": 5}), "bad-type")
+expect_error("a translation when secondaryLanguages is not a list",
+             lambda c: c.update({"secondaryLanguages": "es",
+                                 "elevenLabsSettings": {"noisyEnvironmentMessageTranslations": {"es": "Hola."}}}),
+             "translation-not-secondary-language")
 
 # 16b) Same crash class on the transfer side: an unhashable destination must report, not TypeError.
 expect_error("destination as a list", transfer_rule(destination=["agent"]), "bad-type")
@@ -1785,7 +1793,31 @@ for _model in OPENAI_MODELS:
 for _voice in OPENAI_VOICES:
     expect_clean("GPT-Live voice %s" % _voice, openai_settings(voice=_voice))
 for _effort in OPENAI_EFFORTS:
-    expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+    if _effort != "minimal":
+        expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+# Each backend model accepts only some efforts, and the save refuses the rest at the effort: minimal fits
+# no GPT-Live model, and gpt-6-astra does not take none.
+for _model in OPENAI_MODELS:
+    expect_at("minimal on %s" % _model, openai_with(llm=_model, openaiSettings={"reasoningEffort": "minimal"}),
+              "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+    for _effort in ("low", "medium", "high", "xhigh"):
+        expect_clean("%s on %s" % (_effort, _model),
+                     openai_with(llm=_model, openaiSettings={"reasoningEffort": _effort}))
+for _model in set(OPENAI_MODELS) - {"openai - gpt-6-astra"}:
+    expect_clean("none on %s" % _model, openai_with(llm=_model, openaiSettings={"reasoningEffort": "none"}))
+expect_at("a reasoning effort as a list on GPT-Live", openai_settings(reasoningEffort=["low"]),
+          "ERROR", "bad-type", "openaiSettings.reasoningEffort")
+expect_at("none on gpt-6-astra",
+          openai_with(llm="openai - gpt-6-astra", openaiSettings={"reasoningEffort": "none"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_at("the llmOverride alias decides the backend model",
+          openai_with(llmOverride="openai - gpt-6-astra", openaiSettings={"reasoningEffort": "none"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_no_code("an effort with no llm sent is left to the stored model",
+               lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "minimal"})),
+               "reasoning-effort-llm-mismatch")
+if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in OPENAI_MODELS):
+    failures.append("OPENAI_REASONING_EFFORTS_BY_MODEL needs one row per GPT-Live model")
 # GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.
 expect_no_warn("knowledge base on GPT-Live needs no ElevenLabs pin",
                openai_with(knowledgeBaseIds=["66aa11bb22cc33dd44ee55ff"]), "kb-needs-elevenlabs-pin")

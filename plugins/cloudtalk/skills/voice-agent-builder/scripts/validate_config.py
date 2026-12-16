@@ -150,6 +150,17 @@ OPENAI_VOICES = {
 }
 OPENAI_REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh"}
 OPENAI_SETTING_ENUMS = {"voice": OPENAI_VOICES, "reasoningEffort": OPENAI_REASONING_EFFORTS}
+# schema.md §12 — the efforts each GPT-Live backend model accepts, keyed by the model part of its canonical
+# ID; the save refuses any other effort of the enum. No GPT-Live model takes `minimal`.
+_ALL_BUT_MINIMAL = frozenset(OPENAI_REASONING_EFFORTS - {"minimal"})
+OPENAI_REASONING_EFFORTS_BY_MODEL = {
+    "gpt-5.4": _ALL_BUT_MINIMAL,
+    "gpt-5.4-mini": _ALL_BUT_MINIMAL,
+    "gpt-5.5": _ALL_BUT_MINIMAL,
+    "gpt-5.6-luna": _ALL_BUT_MINIMAL,
+    "gpt-5.6-terra": _ALL_BUT_MINIMAL,
+    "gpt-6-astra": frozenset({"low", "medium", "high", "xhigh"}),
+}
 
 PROPERTY_TYPES = {"STRING", "NUMBER", "BOOLEAN", "ARRAY"}      # schema.md §6.3 (UPPERCASE)
 # schema.md §6.3 — allowed values of an extractData property, mirroring voice-agent-api's limits. The
@@ -529,8 +540,10 @@ def check_noisy_translations(val, where, secondary, rep):
             rep.err("translation-not-secondary-language", "%s.%s" % (where, code),
                     "%r is not a secondary language of the agent — translate the message only into the "
                     "codes in secondaryLanguages (schema §10)." % code)
-        if not (isinstance(text, str) and text.strip()):
-            rep.err("bad-type", "%s.%s" % (where, code), "Expected a non-blank message (schema §10).")
+        if not isinstance(text, str):
+            rep.err("bad-type", "%s.%s" % (where, code), "Expected a message string (schema §10).")
+        elif not text.strip():
+            rep.err("missing-required", "%s.%s" % (where, code), "The message must not be blank (schema §10).")
 
 
 # ---------------------------------------------------------------------------
@@ -994,6 +1007,19 @@ def is_retired_provider(value):
     return isinstance(value, str) and value in RETIRED_PROVIDER_IDS
 
 
+def check_reasoning_effort_for_llm(effort, llm, rep):
+    """schema.md §12 — an effort of the enum that the backend model does not accept. Without an `llm` the
+    stored model decides, which this cannot see; a model without a row is left to the LLM checks."""
+    if not (isinstance(effort, str) and effort in OPENAI_REASONING_EFFORTS and isinstance(llm, str)):
+        return
+    model = llm.split(" - ", 1)[1] if " - " in llm else llm
+    allowed = OPENAI_REASONING_EFFORTS_BY_MODEL.get(model)
+    if allowed is not None and effort not in allowed:
+        rep.err("reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort",
+                "%r is not a reasoning effort %r accepts — the save refuses it. Use one of %s (schema §12)."
+                % (effort, llm, sorted(allowed)))
+
+
 def validate_openai_settings(cfg, rep, sent_provider):
     """schema.md §12 — the shape is checked on every provider, the values only on a GPT-Live agent, the
     only one that reads the block. An absent block keeps the stored one, so nothing is assumed."""
@@ -1016,6 +1042,8 @@ def validate_openai_settings(cfg, rep, sent_provider):
         elif sent_provider == OPENAI_PROVIDER and val and val not in allowed:
             rep.err("bad-enum", where, "%r is not one of %s — the save refuses it (schema §12)."
                     % (val, sorted(allowed)))
+    if sent_provider == OPENAI_PROVIDER:
+        check_reasoning_effort_for_llm(settings.get("reasoningEffort"), effective(cfg, "llm"), rep)
     if sent_provider in ("elevenlabs", "deepgram"):
         rep.warn("openai-settings-ignored", "openaiSettings",
                  "The provider is %s — openaiSettings is kept as sent but not read (schema §12)." % sent_provider)

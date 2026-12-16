@@ -15,7 +15,9 @@ TTS model, RAG `usage_mode`/chunk counts, turn timeouts, ASR provider) are **not
 user-actionable — they are not settings you own, and changing anything in the speech provider's own
 console has no effect on your agent, so never point anyone there. Where the schema leaves an
 `elevenLabsSettings` field unset the provider's own default applies, **and those defaults drift** — so
-set a field explicitly when its value matters.
+set a field explicitly when its value matters. The exceptions are `speed` and the
+`mergeWithDefaultIgnoreTerms` / `noisyEnvironmentDetection` switches, which are always sent: an unset
+`speed` as `1.0`, an unset switch as off.
 
 ---
 
