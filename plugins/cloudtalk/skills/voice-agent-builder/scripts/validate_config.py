@@ -1013,7 +1013,7 @@ def check_reasoning_effort_for_llm(effort, llm, rep):
     row is left to the LLM checks."""
     if not (isinstance(effort, str) and effort in OPENAI_REASONING_EFFORTS):
         return
-    if not isinstance(llm, str):
+    if not (isinstance(llm, str) and llm.strip()):
         if not any(effort in allowed for allowed in OPENAI_REASONING_EFFORTS_BY_MODEL.values()):
             rep.err("reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort",
                     "%r is a reasoning effort no GPT-Live model accepts — the save refuses it (schema §12)."

@@ -918,8 +918,9 @@ unknown-key checks run on every provider.
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
   Each model accepts only some of them, and the save refuses the rest, a stored one sent back included
-  (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`, checked when `llm` is sent; with no
-  `llm`, only an effort no model accepts is refused):
+  (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`). The validator checks the table when
+  a non-blank `llm` is sent; with no `llm` it refuses only an effort no model accepts, and the save checks the
+  rest against the stored model:
 
   | `llm` | Accepted `reasoningEffort` |
   |---|---|
