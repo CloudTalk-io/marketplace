@@ -21,7 +21,8 @@ marketplace (Check for updates, or Sync automatically).
 - **The validator refuses what the save refuses** for the new settings: a speed outside `0.7` to `1.2`,
   detection switched on without a message, a blank translation, and a translation for a language that is
   not one of the agent's secondary languages. It also checks each new setting's type. An agent without
-  them validates as before.
+  them validates as before. The save keeps a translation the agent already stores when an edit sends it
+  back unchanged; the validator cannot see what is stored, so it flags that one too.
 - **GPT-Live reasoning effort follows the model.** The validator refuses a `reasoningEffort` the agent's
   `llm` does not accept, as the save does: `minimal` on every GPT-Live model, and `none` on
   `openai - gpt-6-astra`.

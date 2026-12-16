@@ -852,7 +852,9 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
   whenever detection is true** (`missing-required`) and is written in the agent's primary language.
   **`noisyEnvironmentMessageTranslations`** maps each secondary language code to its own non-blank
   message; every key must be one of `secondaryLanguages` (`translation-not-secondary-language`), and a
-  secondary language without one hears the primary-language message. Noisy-environment detection is an
+  secondary language without one hears the primary-language message. The save keeps a translation the
+  agent already stores when an edit sends it back unchanged, even after its language was removed; it is
+  not spoken. Noisy-environment detection is an
   ElevenLabs Enterprise feature; the platform's voice workspace has it, so it works on every ElevenLabs
   agent.
 - **`turn_v3` is safe** through this API: the ASR provider is pinned server-side to the one `turn_v3`
@@ -915,7 +917,7 @@ unknown-key checks run on every provider.
   `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`).
 - **`reasoningEffort`** — `none` | `minimal` | `low` | `medium` | `high` | `xhigh`; anything else is
   refused (`bad-enum` at `openaiSettings.reasoningEffort`).
-  Each model accepts only some of them, and the save refuses the rest
+  Each model accepts only some of them, and the save refuses the rest, a stored one sent back included
   (`reasoning-effort-llm-mismatch` at `openaiSettings.reasoningEffort`, checked when `llm` is sent; with no
   `llm`, only an effort no model accepts is refused):
 
