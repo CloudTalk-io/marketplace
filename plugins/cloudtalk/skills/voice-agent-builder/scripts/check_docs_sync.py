@@ -23,6 +23,10 @@ Checks:
      §6.1's `destination` ∈ line == TRANSFER_RULE_DESTINATIONS; §6.5's transferConfig enum ==
      TRANSFER_DESTINATIONS; §6.3's per-property, per-skill and per-value limits == the validator's
      MAX_ALLOWED_VALUES_* constants.
+  5. Country tabs: fields.json's `countryOverrides` subFields == COUNTRY_OVERRIDE_FIELDS; §13's country
+     list == OVERRIDE_COUNTRIES; §13's tab, country and character limits == MAX_COUNTRY_OVERRIDES /
+     MAX_OVERRIDE_COUNTRIES / MAX_LANGUAGE_TEXT; and the Deepgram languages §13 says a tab cannot open in ==
+     the Deepgram codes TURBO_VOICE_LANGS leaves out.
 
 Not checked (so the README must not claim it): §4.2's legacy-alias list (prose gives examples, not the
 whole map), the other skills sub-schema shapes, and every other threshold that lives only in the validator.
@@ -386,6 +390,46 @@ def check_transfer_and_allowed_values(schema_text, fields):
     return problems
 
 
+def check_country_tabs(schema_text, fields):
+    """§13 and the `countryOverrides` registry row against the validator: a country, a limit or a tab field
+    added in one place only would make the validator refuse a tab the docs teach, or the reverse."""
+    problems = []
+    tabs = entry(fields, "countryOverrides")
+    declared = tuple(s.get("path", "") for s in (tabs or {}).get("subFields") or [])
+    if declared != V.COUNTRY_OVERRIDE_FIELDS:
+        problems.append("countryOverrides subFields: fields.json has %s, "
+                        "validate_config.COUNTRY_OVERRIDE_FIELDS has %s" % (list(declared),
+                                                                            list(V.COUNTRY_OVERRIDE_FIELDS)))
+    body = "\n".join(section_lines(schema_text, re.compile(r"^##\s+13\.")))
+    match = re.search(r"\*\*Countries\*\*.*?:\s*`([^`]+)`", body, re.S)
+    if not match:
+        problems.append("schema.md: could not parse the §13 country list")
+    else:
+        documented = {c.strip() for c in match.group(1).split(",") if c.strip()}
+        problems += compare("countries", documented, set(V.OVERRIDE_COUNTRIES),
+                            "schema.md §13", "validate_config.OVERRIDE_COUNTRIES")
+    for label, pattern, constant in (
+            ("tabs", r"at most \*\*(\d+)\*\* tabs", "MAX_COUNTRY_OVERRIDES"),
+            ("countries", r"at most \*\*(\d+)\*\* countries", "MAX_OVERRIDE_COUNTRIES"),
+            ("characters", r"at most \*\*(\d+)\*\*\s+characters", "MAX_LANGUAGE_TEXT")):
+        match = re.search(pattern, body)
+        if not match:
+            problems.append("schema.md: could not parse the §13 limit on %s" % label)
+        elif int(match.group(1)) != getattr(V, constant):
+            problems.append("country tab limit on %s: schema.md §13 says %s, validate_config.%s is %d"
+                            % (label, match.group(1), constant, getattr(V, constant)))
+    match = re.search(r"\*\*Deepgram:\*\* a Deepgram language \(§4\.3\) other than ((?:`[a-z]+`(?:,? and |, )?)+)",
+                      body)
+    if not match:
+        problems.append("schema.md: could not parse the §13 Deepgram tab languages")
+    else:
+        refused = {V.base_language(c) for c in V.DEEPGRAM_LANGS
+                   if c != "multi" and V.base_language(c) not in V.TURBO_VOICE_LANGS}
+        problems += compare("Deepgram tab exclusions", set(re.findall(r"`([a-z]+)`", match.group(1))), refused,
+                            "schema.md §13", "validate_config.DEEPGRAM_LANGS minus TURBO_VOICE_LANGS")
+    return problems
+
+
 def main():
     try:
         with open(SCHEMA_PATH, "r", encoding="utf-8") as fh:
@@ -404,6 +448,7 @@ def main():
     problems += check_identity_presets(schema_text)
     problems += check_scenario_actions(schema_text, fields)
     problems += check_transfer_and_allowed_values(schema_text, fields)
+    problems += check_country_tabs(schema_text, fields)
 
     if problems:
         print("OUT OF SYNC — %d mismatch(es):" % len(problems))
@@ -414,8 +459,7 @@ def main():
         return 1
     print("OK — schema.md, fields.json and validate_config.py agree (field set + tiers, LLM matrix, "
           "languages, voices, tone/verbosity, scenario actions, elevenLabsSettings sub-fields, openaiSettings "
-          "enums, transfer "
-          "destinations, allowed-values limits).")
+          "enums, transfer destinations, allowed-values limits, country tabs).")
     return 0
 
 

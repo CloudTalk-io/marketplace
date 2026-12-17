@@ -117,7 +117,7 @@ agent, which really calls from it.
 | `generate` | Author it. This is the bulk of every config. |
 | `environment` | **Complete the outbound number — the FE-faithful path is Automatic (`1`) + a real owned failover.** `defaultOutboundNumberId` **defaults to `1` (Automatic), exactly as the dashboard seeds it** and cannot be omitted. With `1`, `failoverOutboundNumberId` is **required in BOTH directions** and must be a real owned id — the save `400`s without it, nothing self-heals, and `null` is never valid; reuse the agent's failover when editing, fetch it (`cloudtalk_list_numbers`), or the user completes it in the dashboard. Setting a real owned `defaultOutboundNumberId` directly is the alternative (omit the failover key only then). Only `1` is magic — **every other value, including `2`, is a literal phone-number ID the company must own** (there is no "Random"), and an unowned one is a hard `400` by name at save. |
 | `reference` | **Off by default.** Emit only on explicit user intent, and then follow the **reference decision tree** below: substitute, ask for the real ID, or omit + instruct. **Never put a placeholder/sentinel ID in the body.** |
-| `forbidden` | Never emit. Two groups: (a) server-stamped/response-only — `version`/`minorVersion`, `id`/`voiceAgentId`/timestamps, the server-emitted diagnostics `warnings`/`errorCodes`/`optimizedSettings`, the server-computed `hashes`, `companyId`/`environmentName`, the server-managed booking fields, `firstMessage`; (b) system-managed — `presetType`, `status`, `lastConfigurationStep` (the Expert-Mode editor sets these from the loaded agent; the platform defaults `status` to enabled on create). `deepgramSettings` is a stored Deepgram-only object, empty today and kept when omitted: leave it out too. The retired `providerOverride`/`llmOverride`/`hasOverrides`/`upgradeAvailable` are not fields any more: never emit them. |
+| `forbidden` | Never emit. Two groups: (a) server-stamped/response-only — `version`/`minorVersion`, `id`/`voiceAgentId`/timestamps, the server-emitted diagnostics `warnings`/`errorCodes`/`optimizedSettings`, the server-computed `hashes`, `companyId`/`environmentName`, the AI data region `dataResidency`, the server-managed booking fields, `firstMessage`; (b) system-managed — `presetType`, `status`, `lastConfigurationStep` (the Expert-Mode editor sets these from the loaded agent; the platform defaults `status` to enabled on create). `deepgramSettings` is a stored Deepgram-only object, empty today and kept when omitted: leave it out too. The retired `providerOverride`/`llmOverride`/`hasOverrides`/`upgradeAvailable` are not fields any more: never emit them. |
 
 **Always emit `enabled`** — on every scenario, every guardrail, and every skill object the body contains.
 It is a required plain bool with no default anywhere in the stack: omit it and the import fails
@@ -301,9 +301,17 @@ real IDs. **Never synthesize an update payload from memory or the conversation.*
 on a blank agent, every field you authored). The tool merges what you send onto its own fresh read of the
 stored agent: a field you leave out keeps its stored value, and a top-level field you send replaces the
 stored one whole. So a changed collection (`skills`, `scenarios`, `guardrails`, `secondaryLanguages`,
-`knowledgeBaseIds`) or `elevenLabsSettings` goes in complete, as read and then edited. Don't re-send the
+`knowledgeBaseIds`, `countryOverrides`) or `elevenLabsSettings` goes in complete, as read and then edited. Don't re-send the
 whole document: it would overwrite, field by field, anything changed in the dashboard since your read. No
 `get`, no write.
+
+**Stored tabs follow the rest of the agent only when you send them.** When a save changes `provider`,
+`language`, `secondaryLanguages` or the Default `greeting` of an agent with country tabs, re-check every
+stored tab against the fresh read and send the updated `countryOverrides` in the same save. The save checks
+the stored tabs against the new values and refuses one that no longer fits, like a GPT-Live voice after a move
+to another provider, or a tab language no longer among the agent's languages; a changed Default greeting
+saves, but every tab keeps its old greeting, so carry the change into each one (schema §13). The validator
+cannot warn here: a connected update does not carry the stored tabs.
 
 **2. Know what omission means where.** On the connected update, omission keeps the stored value (item 1).
 On a **full document** (an Expert-Mode paste, or `cloudtalk_create_voice_agent`, a clone included) it does
@@ -312,6 +320,10 @@ not:
   list you read, even when the task has nothing to do with knowledge.
 - `elevenLabsSettings`: **omitted preserves** the stored object; **present replaces it wholesale**,
   everywhere. To change one knob, send the whole object with that knob changed (behavioral §9).
+- `countryOverrides` and `languageInstructions` work the same way: **omitted preserves** the
+  stored tabs and text, **present replaces them wholesale**, and `[]` / `""` clears them. To change one
+  tab, send every tab, the changed one edited; leave a tab out only when the user asked to remove it
+  (schema §13).
 - `optimizeStreamingLatency` behaves the opposite way to `dialTime`: omitted from a full document it
   **resets to `0`** rather than preserving, so a full document always carries it.
 - **Cloning is `get` → `create`, and the copy is not the original.** There is no clone tool: whatever you

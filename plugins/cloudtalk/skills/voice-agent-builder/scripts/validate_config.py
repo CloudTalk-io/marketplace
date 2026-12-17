@@ -172,6 +172,9 @@ BACKGROUND_SOUND_PRESETS = {                                   # schema.md §10
     "office", "office2", "restaurant", "city", "typing", "elevator", "elevator2", "elevator3", "elevator4",
 }
 BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §10 — preset required
+# A read returns these as null when unset, and the save takes null as unset, so a fetched document that
+# sends them back unchanged must validate.
+ELEVENLABS_SETTINGS_READ_AS_NULL = frozenset({"backgroundSound"})
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
 # schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str[]",
@@ -188,6 +191,36 @@ ELEVENLABS_SETTING_SHAPES = {
     "backgroundSound": "object",
 }
 
+# schema.md §13 — country tabs (`countryOverrides`), with the save's limits and lists.
+MAX_COUNTRY_OVERRIDES = 25
+MAX_OVERRIDE_COUNTRIES = 250
+MAX_LANGUAGE_TEXT = 2000                                       # a tab's greeting, languageInstructions at both levels
+COUNTRY_OVERRIDE_FIELDS = ("countries", "language", "voice", "greeting", "languageInstructions")
+# The save's whole accepted set: uppercase, from the phone-number metadata the platform resolves callers with
+# (the ISO 3166-1 alpha-2 codes that have phone numbering, plus AC, TA and XK). A few of them resolve
+# differently from how they read, so the save accepts them and this warns: see the sets below.
+OVERRIDE_COUNTRIES = frozenset("""
+    AC AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY
+    BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ
+    FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR
+    IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH
+    MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK
+    PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TA
+    TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW
+""".split())
+# No caller's number resolves to these: Western Sahara numbers count as Morocco.
+COUNTRIES_NO_CALL_MATCHES = {"EH": "MA"}
+# These share their numbers: every mobile counts as Guadeloupe, a landline as one of the three by its range.
+SHARED_NUMBER_COUNTRIES = frozenset({"GP", "BL", "MF"})
+# These match landlines only: their mobiles count as the neighbour (on the Isle of Man only those starting
+# 07924).
+MOBILES_COUNT_AS = {"AX": "FI", "SJ": "NO", "CC": "AU", "CX": "AU", "VA": "IT", "IM": "GB"}
+# The languages the ElevenLabs turbo voices speak, by base code. A Deepgram call is voiced by them, so a
+# Deepgram tab opens only in a Deepgram language whose base code is here.
+TURBO_VOICE_LANGS = {
+    "ar", "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "hi", "hr", "hu", "id", "it", "ja", "ko",
+    "ms", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sv", "ta", "tr", "uk", "vi", "zh",
+}
 
 # `skills` is the container key for the whole skills section, so it has no fields.json topLevel row of
 # its own (the section lives under the frozen top-level `skills` block); patch it in here.
@@ -810,6 +843,8 @@ def validate(cfg, fields, rep):
         for key, val in els.items():
             shape = ELEVENLABS_SETTING_SHAPES.get(key)
             where = "elevenLabsSettings.%s" % key
+            if val is None and key in ELEVENLABS_SETTINGS_READ_AS_NULL:
+                continue
             if shape is None:
                 # The /validate endpoint (and this validator) reject unknown keys recursively; the save
                 # silently drops them. Flagging here catches what the save would swallow unremarked.
@@ -856,6 +891,9 @@ def validate(cfg, fields, rep):
                  "Voice ID is not in the documented default set (schema §4.4). Valid if it exists in the "
                  "voice library — pick from the dashboard voice picker for the full catalog — otherwise "
                  "import fails (schema §3.5).")
+
+    # -- country tabs and language instructions (schema §13) -----------------
+    validate_country_overrides(cfg, rep, direction, provider, sent_provider)
 
     # -- tone / verbosity (identity presets, schema §11) ---------------------
     tone = cfg.get("tone")
@@ -926,6 +964,208 @@ def provider_serves_language(provider, code):
     lower = code.lower()
     return lower not in UNMAPPABLE_LANG_VARIANTS and "-" in lower and \
         provider_lists_language(provider, lower.split("-", 1)[0])
+
+
+def base_language(code):
+    return code.lower().split("-", 1)[0].split("_", 1)[0]
+
+
+def tab_opens_in(provider, code):
+    """A country tab's calls can open in `code` on `provider`: a language the provider serves, and on
+    Deepgram one the turbo voices that speak its calls cover as well."""
+    if not provider_serves_language(provider, code):
+        return False
+    return provider != "deepgram" or base_language(code) in TURBO_VOICE_LANGS
+
+
+def check_language_text(text, where, rep):
+    if text is None:
+        return
+    if not isinstance(text, str):
+        rep.err("bad-type", where, "Expected a string (schema §13).")
+    elif len(text) > MAX_LANGUAGE_TEXT:
+        rep.err("override-limit-exceeded", where,
+                "%d characters — at most %d are allowed, or the save is refused with a 422 "
+                "OVERRIDE_LIMIT_EXCEEDED (schema §13)." % (len(text), MAX_LANGUAGE_TEXT))
+
+
+def _check_tab_countries(countries, where, claimed, rep):
+    if countries is not None and not isinstance(countries, list):
+        rep.err("bad-type", where, "Expected a list of country codes such as [\"DE\", \"AT\"] (schema §13).")
+        return
+    if not countries:
+        rep.err("override-countries-required", where,
+                "A country tab needs at least one country, or the save is refused with a 422 "
+                "OVERRIDE_COUNTRIES_REQUIRED (schema §13).")
+        return
+    if len(countries) > MAX_OVERRIDE_COUNTRIES:
+        rep.err("override-limit-exceeded", where,
+                "%d countries — at most %d per tab, or the save is refused with a 422 OVERRIDE_LIMIT_EXCEEDED "
+                "(schema §13)." % (len(countries), MAX_OVERRIDE_COUNTRIES))
+        return
+    for j, country in enumerate(countries):
+        at = "%s[%d]" % (where, j)
+        if not isinstance(country, str):
+            rep.err("bad-type", at, "Expected a country code string such as \"DE\" (schema §13).")
+        elif country not in OVERRIDE_COUNTRIES:
+            if country.upper() in OVERRIDE_COUNTRIES:
+                hint = "write it in uppercase, %r" % country.upper()
+            elif country.upper() == "UK":
+                hint = "the United Kingdom is \"GB\""
+            else:
+                hint = "use an uppercase country code from the list in schema §13"
+            rep.err("override-country-invalid", at,
+                    "%r is not a country a caller's number can belong to: %s. The save refuses it with a 422 "
+                    "OVERRIDE_COUNTRY_INVALID (schema §13)." % (country, hint))
+        elif country in claimed:
+            rep.err("override-country-duplicate", at,
+                    "%r is already listed — each country belongs to one tab only, or the save is refused with a "
+                    "422 OVERRIDE_COUNTRY_DUPLICATE (schema §13)." % country)
+        else:
+            claimed.add(country)
+            if country in COUNTRIES_NO_CALL_MATCHES:
+                rep.warn("override-country-no-call", at,
+                         "%r is accepted, but no call matches it: its numbers count as %r. List %r instead "
+                         "(schema §13)." % (country, COUNTRIES_NO_CALL_MATCHES[country],
+                                            COUNTRIES_NO_CALL_MATCHES[country]))
+    _check_shared_number_countries(countries, where, rep)
+    _check_mobiles_elsewhere(countries, where, rep)
+
+
+def _check_shared_number_countries(countries, where, rep):
+    listed = [c for c in countries if isinstance(c, str)]
+    missing = sorted(SHARED_NUMBER_COUNTRIES - set(listed))
+    partial = [j for j, c in enumerate(countries) if c in ("BL", "MF")]
+    if partial and missing:
+        rep.warn("override-country-shared-numbers", "%s[%d]" % (where, partial[0]),
+                 "Saint-Martin (MF), Saint-Barthélemy (BL) and Guadeloupe (GP) share their numbers: every mobile "
+                 "counts as GP, and a landline as one of the three by its range. List GP, BL and MF together "
+                 "in this tab (add %s), or many of its callers get another tab or the Default (schema §13)."
+                 % ", ".join(missing))
+
+
+def _check_mobiles_elsewhere(countries, where, rep):
+    for j, country in enumerate(countries):
+        neighbour = MOBILES_COUNT_AS.get(country) if isinstance(country, str) else None
+        if neighbour and neighbour not in countries:
+            which = "mobiles starting 07924" if country == "IM" else "mobiles"
+            rep.warn("override-country-mobiles-elsewhere", "%s[%d]" % (where, j),
+                     "%r matches landlines, but its %s count as %r: those callers get another tab or the "
+                     "Default. Listing %r in this tab covers them, but takes all of its callers too, so ask "
+                     "the user (schema §13)." % (country, which, neighbour, neighbour))
+
+
+def _check_tab_language(cfg, language, where, rep, provider, sent_provider):
+    if language in (None, ""):
+        rep.err("missing-required", where, "A country tab needs its opening language (schema §13).")
+        return
+    if not isinstance(language, str):
+        rep.err("bad-type", where, "Expected a language-code string (schema §13).")
+        return
+    if language == "multi":
+        rep.err("language-not-supported", where,
+                "`multi` is no opening language, so no tab uses it, on any provider: give the tab the language "
+                "its callers speak. The save refuses it with a 422 LANGUAGE_NOT_SUPPORTED (schema §13).")
+        return
+    if not tab_opens_in(provider, language):
+        if sent_provider in PROVIDER_LANGS or not any(tab_opens_in(p, language) for p in PROVIDER_LANGS):
+            rep.err("language-not-supported", where,
+                    "A %s tab cannot open in %r — the save is refused with a 422 LANGUAGE_NOT_SUPPORTED. On "
+                    "ElevenLabs and GPT-Live a tab takes a language the provider serves; on Deepgram one "
+                    "Deepgram serves except ca, et, lt, lv and th (schema §4.3/§13)." % (provider, language))
+        else:
+            rep.warn("language-provider-mismatch", where,
+                     "A tab in %r cannot open on the provider this config would get on create (%s); on an edit "
+                     "the stored provider decides, so send provider explicitly (schema §13)." % (language, provider))
+        return
+    # Only a sent Deepgram provider settles that the tab needs no repertoire language: with none sent, an
+    # agent this config would create on Deepgram may be stored on ElevenLabs or GPT-Live.
+    if sent_provider == "deepgram":
+        return
+    secondary = cfg.get("secondaryLanguages")
+    agent_languages = [cfg.get("language")] + (secondary if isinstance(secondary, list) else [])
+    if any(isinstance(code, str) and code.lower() == language.lower() for code in agent_languages):
+        return
+    message = ("%r is not one of the agent's languages — on ElevenLabs and GPT-Live a tab opens in `language` "
+               "or one of `secondaryLanguages`, so add it there; nothing adds it for you (schema §13)." % language)
+    if sent_provider == provider:
+        rep.err("override-language-not-in-repertoire", where,
+                message + " The save refuses it with a 422 OVERRIDE_LANGUAGE_NOT_IN_REPERTOIRE.")
+    else:
+        rep.warn("override-language-not-in-repertoire", where,
+                 message + " No provider is sent, so on an edit the stored one decides (a Deepgram agent needs "
+                 "no such language); send provider to settle it.")
+
+
+def _check_tab_gpt_live_voice(voice, where, rep, sent_provider):
+    """A GPT-Live voice name is a tab voice only on GPT-Live; elsewhere the save looks it up in the voice
+    library and refuses it as not found."""
+    if sent_provider == OPENAI_PROVIDER:
+        return
+    message = ("%r is a GPT-Live voice, not a voice-library ID: only a GPT-Live agent's tab speaks one, and on "
+               "ElevenLabs or Deepgram the save refuses it (VOICE_NOT_FOUND). Give the tab a library voice "
+               "(schema §4.4/§13)." % voice)
+    if sent_provider in PROVIDER_LANGS:
+        rep.err("voice-not-in-library", where, message)
+    else:
+        rep.warn("voice-not-in-library", where, message + " No provider is sent, so on an edit the stored one decides.")
+
+
+def validate_country_overrides(cfg, rep, direction, provider, sent_provider):
+    """schema.md §13 — the save's rules for `countryOverrides` and `languageInstructions`, at the save's paths.
+    Past MAX_COUNTRY_OVERRIDES the save reports only the limit and checks no tab, and so does this."""
+    check_language_text(cfg.get("languageInstructions"), "languageInstructions", rep)
+    tabs = cfg.get("countryOverrides")
+    if tabs is None:
+        return
+    if not isinstance(tabs, list):
+        rep.err("bad-type", "countryOverrides", "Expected a list of country tabs (schema §13).")
+        return
+    if len(tabs) > MAX_COUNTRY_OVERRIDES:
+        rep.err("override-limit-exceeded", "countryOverrides",
+                "%d country tabs — at most %d are allowed, or the save is refused with a 422 "
+                "OVERRIDE_LIMIT_EXCEEDED (schema §13)." % (len(tabs), MAX_COUNTRY_OVERRIDES))
+        return
+    claimed = set()
+    for i, tab in enumerate(tabs):
+        where = "countryOverrides[%d]" % i
+        if not isinstance(tab, dict):
+            rep.err("bad-type", where, "Expected a country tab object {%s} (schema §13)."
+                    % ", ".join(COUNTRY_OVERRIDE_FIELDS))
+            continue
+        for key in tab:
+            if key not in COUNTRY_OVERRIDE_FIELDS:
+                rep.err("unknown-field", "%s.%s" % (where, key),
+                        "Not a country tab field — the /validate endpoint (and this validator) reject unknown "
+                        "keys; the save silently drops them. Allowed: %s (schema §13)."
+                        % ", ".join(COUNTRY_OVERRIDE_FIELDS))
+        _check_tab_countries(tab.get("countries"), where + ".countries", claimed, rep)
+        _check_tab_language(cfg, tab.get("language"), where + ".language", rep, provider, sent_provider)
+        voice = tab.get("voice")
+        if voice in (None, ""):
+            rep.err("missing-required", where + ".voice", "A country tab needs its voice (schema §13).")
+        elif not isinstance(voice, str):
+            rep.err("bad-type", where + ".voice", "Expected a voice ID string (schema §13).")
+        elif voice in OPENAI_VOICES:
+            _check_tab_gpt_live_voice(voice, where + ".voice", rep, sent_provider)
+        elif voice not in KNOWN_VOICE_IDS:
+            rep.warn("voice-unknown", where + ".voice",
+                     "Voice ID is not in the documented default set (schema §4.4). Valid if it exists in the "
+                     "voice library — pick one that speaks the tab's language in the dashboard voice picker — "
+                     "otherwise the save is refused (schema §13).")
+        greeting = tab.get("greeting")
+        check_language_text(greeting, where + ".greeting", rep)
+        check_language_text(tab.get("languageInstructions"), where + ".languageInstructions", rep)
+        if greeting in (None, ""):
+            if direction == "inbound":
+                rep.warn("inbound-greeting", where + ".greeting",
+                         "A tab without a greeting opens its inbound calls with a generic phrase in the tab's "
+                         "language, never the Default's greeting: write the Default's greeting in the tab's "
+                         "language (behavioral §5).")
+            elif direction == "outbound":
+                rep.warn("outbound-greeting", where + ".greeting",
+                         "A tab without a greeting opens its outbound calls with dead air, never the Default's "
+                         "greeting: write the Default's greeting in the tab's language (behavioral §5).")
 
 
 def effective(cfg, field):
