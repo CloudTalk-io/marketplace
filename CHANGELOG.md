@@ -10,10 +10,12 @@ marketplace (Check for updates, or Sync automatically).
 - **`voice-agent-builder` sets up country tabs.** An agent can greet callers from chosen countries in their
   own language: a tab lists countries and gives their calls an opening language, a voice and a greeting, plus
   language instructions for formality and how to address people. Every other call gets the agent's default
-  language, voice and greeting. On ElevenLabs the agent stays multilingual; on GPT-Live a call, on a tab or
-  the default, switches only among its opening language and the languages of its voice; on Deepgram a tab's
-  call stays in the tab's language, and calls on the default work as before (on `multi` they still follow the
-  caller). The set-up walkthrough offers tabs after the language step when one number serves callers from
+  language, voice and greeting. On ElevenLabs the agent stays multilingual; on a GPT-Live agent with tabs a
+  call, on a tab or the default, switches only among its opening language and the languages of its voice; on
+  Deepgram a tab's call stays in the tab's language, and calls on the default work as before (on `multi` they
+  still follow the caller). An agent without tabs keeps the languages its `language` and `secondaryLanguages`
+  give it, so a GPT-Live agent on `multi`, which cannot have tabs, still follows the caller. The set-up
+  walkthrough offers tabs after the language step when one number serves callers from
   several countries, asks which countries and which language each gets, and writes each tab's greeting as the
   default greeting in that language. On a GPT-Live agent a tab speaks a GPT-Live voice, and schema §12 now
   lists the languages each GPT-Live voice speaks. The field registry and schema §13 list `countryOverrides`

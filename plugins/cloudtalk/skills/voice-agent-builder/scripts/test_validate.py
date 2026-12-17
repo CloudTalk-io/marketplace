@@ -1915,6 +1915,17 @@ expect_issue("AX with FI in another tab still misses its mobile callers",
              "WARN", "override-country-mobiles-elsewhere", "countryOverrides[0].countries[0]")
 expect_no_warn("a neighbour alone needs nothing more", with_tabs(tab(["FI", "NO", "AU", "IT", "GB"])),
                "override-country-mobiles-elsewhere")
+_im_cfg = copy.deepcopy(BASE)
+with_tabs(tab(["DE", "IM"]))(_im_cfg)
+_im_rep = V.Report()
+V.validate(_im_cfg, FIELDS, _im_rep)
+if not any("mobiles starting 07924 count as 'GB'" in i.msg
+           for i in _im_rep.issues if i.code == "override-country-mobiles-elsewhere"):
+    failures.append("the IM warning must say only its mobiles starting 07924 count as GB, got %s"
+                    % [i.msg for i in _im_rep.issues])
+_listed = issues_or_crash("a country as a list next to AX", with_tabs(tab(["AX", ["FI"]])))
+if ("ERROR", "bad-type", "countryOverrides[0].countries[1]") not in _listed:
+    failures.append("a country as a list is a bad-type error, got %s" % _listed)
 expect_clean("GP alone needs no BL or MF", with_tabs(tab(["GP"])))
 for _code in ("de", "UK", "ZZ", "001", "D", "DEU", "AQ"):
     expect_issue("country %r" % _code, with_tabs(tab([_code])),

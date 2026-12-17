@@ -882,8 +882,10 @@ unknown-key checks run on every provider.
   `coral`, `delta`, `echo`, `flitz`, `gleam`, `harema`, `juni`, `marin`, `meridian`, `nira`, `noeul`,
   `nuri`, `quartz`, `ripple`, `sage`, `shida`, `shimmer`, `sillage`, `stone`, `tempo`, `verse`,
   `vesper`, `willow`. A voice-library ID here is refused (`bad-enum` at `openaiSettings.voice`). Each voice
-  comes with the languages its dashboard voice picker plays it in, and a call, on a country tab or the
-  Default, switches only among its opening language and its voice's (§13). English, Spanish and German:
+  comes with the languages its dashboard voice picker plays it in. On an agent with country tabs, a call, on
+  a tab or the Default, switches only among its opening language and its voice's; an agent without tabs
+  keeps the languages its `language` and `secondaryLanguages` give it, so an agent on `multi`, which cannot
+  have tabs, still follows the caller (§13). English, Spanish and German:
   `alloy`, `ash`, `ballad`, `beacon`, `cedar`, `cinder`, `coral`, `delta`, `echo`, `gleam`, `marin`,
   `meridian`, `quartz`, `ripple`, `sage`, `shimmer`, `stone`, `verse`, `vesper`, `willow`. English, Spanish,
   German and Portuguese: `bossa`, `tempo`. French only: `brise`, `sillage`. German only: `flitz`, `juni`,
@@ -904,10 +906,13 @@ unknown-key checks run on every provider.
 The top-level `language`, `voice`, `greeting` and `languageInstructions` are the **Default**: every call no
 tab claims. A **country tab** (one entry of `countryOverrides`) gives the calls of the countries it lists
 their own opening language, voice and greeting, plus language instructions. On ElevenLabs the agent stays
-multilingual: a tab's call still answers in any of the agent's languages when the caller switches. On
-GPT-Live a call, on a tab or the Default, switches only among its opening language and its voice's languages
-(§12); `secondaryLanguages` does not widen it. On Deepgram a tab's call stays in the tab's language; calls on
-the Default work as before, so on `multi` they still follow the caller.
+multilingual: a tab's call still answers in any of the agent's languages when the caller switches. On a
+GPT-Live agent with tabs, a call, on a tab or the Default, switches only among its opening language and its
+voice's languages (§12); `secondaryLanguages` does not widen it. On Deepgram a tab's call stays in the tab's
+language; calls on the Default work as before, so on `multi` they still follow the caller. An agent without
+tabs, including one whose last tab a save removed, speaks the languages its `language` and
+`secondaryLanguages` give it, so a GPT-Live agent on `multi`, which cannot have tabs, still follows the
+caller.
 
 ```json
 "countryOverrides": [

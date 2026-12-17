@@ -313,9 +313,11 @@ truncates a legitimate call.
 A tab gives the calls from the countries it lists their own **opening language, voice and greeting**, plus
 **language instructions**; every other call gets the Default (the top-level `language`, `voice`, `greeting`
 and `languageInstructions`). The agent stays the same agent: one `goalPrompt`, the same skills and
-scenarios. On ElevenLabs it still switches to any of its languages mid-call; on GPT-Live a call, on a tab or
-the Default, switches only among its opening language and the languages of its voice (schema §12), whatever
-`secondaryLanguages` holds.
+scenarios. On ElevenLabs it still switches to any of its languages mid-call; on a GPT-Live agent with tabs a
+call, on a tab or the Default, switches only among its opening language and the languages of its voice
+(schema §12), whatever `secondaryLanguages` holds. An agent without tabs keeps the languages its `language`
+and `secondaryLanguages` give it, so a GPT-Live agent on `multi`, which cannot have tabs, still follows the
+caller.
 
 - **Suggest tabs** when the business serves callers from several countries on one number and their first words
   should be in their own language: a cross-border shop, a hotel with guests from neighbouring countries, a

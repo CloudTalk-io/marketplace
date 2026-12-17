@@ -129,10 +129,12 @@ say so and offer the nearest supported path, never fake it:
 language is settled, offer tabs in one line of the intake batch when one number serves callers from several
 countries: callers from a listed country hear the greeting in their own language, in a voice that speaks it,
 with language instructions for formality and forms of address; every other call gets the Default. On
-ElevenLabs the agent stays multilingual; on GPT-Live a call, on a tab or the Default, switches only among its
-opening language and those its voice speaks (`schema.md` §12), whatever `secondaryLanguages` holds; on
-Deepgram a tab's call stays in the tab's language, and calls on the Default work as before (on `multi` they
-still follow the caller). Skip the offer for a single-country agent. The countries, and the language each
+ElevenLabs the agent stays multilingual; on a GPT-Live agent with tabs a call, on a tab or the Default,
+switches only among its opening language and those its voice speaks (`schema.md` §12), whatever
+`secondaryLanguages` holds; on Deepgram a tab's call stays in the tab's language, and calls on the Default
+work as before (on `multi` they still follow the caller). An agent without tabs keeps the languages its
+`language` and `secondaryLanguages` give it, so a GPT-Live agent on `multi`, which cannot have tabs, still
+follows the caller. Skip the offer for a single-country agent. The countries, and the language each
 gets, are the user's to give. Author each tab yourself: the Default's greeting in the tab's language, a voice
 that speaks it (a GPT-Live voice on GPT-Live), `languageInstructions` only for how to sound (never the task),
 and on ElevenLabs or GPT-Live the tab's language in the agent's languages. Editing an agent that has tabs:
@@ -331,10 +333,10 @@ ids, field names or tool names.
 5. **Offer "Undo this change":** one approved save that writes back the earlier values of exactly the fields
    this save changed, from the kept read (a changed collection goes back whole, as it was). A list or text
    field the kept read does not have, like `countryOverrides` or `languageInstructions` on an agent that had
-   none, goes back as `[]` or `""`: leaving it out keeps the new value. An object or a number it does not
-   have, like `openaiSettings` or `failoverOutboundNumberId`, has no empty value to send (never `null`): leave
-   it out, since neither is read once the fields it serves are back (`openaiSettings` only on GPT-Live, the
-   failover number only with Automatic outbound). Before undoing, read the agent fresh; if one of those fields
+   none, goes back as `[]` or `""`, and a missing `failoverOutboundNumberId` as `0`, which clears it: leaving
+   any of them out keeps the new value. An object it does not have, like `openaiSettings`, has no empty value
+   to send (never `null`): leave it out, since it is read only on GPT-Live and does nothing once the provider
+   is back. Before undoing, read the agent fresh; if one of those fields
    changed since your save, say which and ask first. An undo unlinks a knowledge base it added but can't
    delete it (dashboard only). A new agent can't be undone here: say it can be switched off or deleted in the
    dashboard.
