@@ -579,6 +579,15 @@ expect_error("speed below 0.7", els(speed=0.69), "out-of-range")
 expect_error("speed above 1.2", els(speed=1.21), "out-of-range")
 expect_error("speed as a string", els(speed="fast"), "bad-type")
 expect_error("speed as a flag", els(speed=True), "bad-type")
+expect_clean("turnTimeout at the lower bound", els(turnTimeout=1))
+expect_clean("turnTimeout at the upper bound", els(turnTimeout=30))
+expect_clean("turnTimeout with a fraction", els(turnTimeout=7.5))
+expect_error("turnTimeout below 1", els(turnTimeout=0.5), "out-of-range")
+expect_error("turnTimeout just below 1", els(turnTimeout=0.99), "out-of-range")
+expect_error("turnTimeout above 30", els(turnTimeout=31), "out-of-range")
+expect_error("turnTimeout just above 30", els(turnTimeout=30.01), "out-of-range")
+expect_error("turnTimeout as a string", els(turnTimeout="7"), "bad-type")
+expect_error("turnTimeout as a flag", els(turnTimeout=True), "bad-type")
 expect_clean("merge with the default ignore terms",
              els(mergeWithDefaultIgnoreTerms=True, interruptionIgnoreTermLanguages=["en"]))
 expect_error("mergeWithDefaultIgnoreTerms as a string", els(mergeWithDefaultIgnoreTerms="yes"), "bad-type")
@@ -1878,6 +1887,8 @@ expect_at("a GPT-Live voice as the Deepgram voice",
           "ERROR", "voice-not-in-library", "voice")
 expect_at("an out-of-range reasoning effort", openai_settings(voice="cedar", reasoningEffort="maximum"),
           "ERROR", "bad-enum", "openaiSettings.reasoningEffort")
+expect_at("turnTimeout out of range", els(turnTimeout=31),
+          "ERROR", "out-of-range", "elevenLabsSettings.turnTimeout")
 expect_at("an undocumented openaiSettings field", openai_settings(voice="cedar", speed=1.2),
           "ERROR", "unknown-field", "openaiSettings.speed")
 expect_at("openaiSettings as a string", lambda c: (on_openai(c), c.__setitem__("openaiSettings", "cedar")),

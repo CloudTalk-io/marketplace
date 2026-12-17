@@ -11,13 +11,13 @@
 **The platform mediates everything.** The config is consumed by **the platform**, which builds the
 speech-provider payloads for you. ElevenLabs/Deepgram guidance here applies **only through the fields
 the v2 schema exposes**; the knobs the platform pins or manages on your behalf (ElevenLabs `style`,
-TTS model, RAG `usage_mode`/chunk counts, turn timeouts, ASR provider) are **not**
+TTS model, RAG `usage_mode`/chunk counts, ASR provider) are **not**
 user-actionable — they are not settings you own, and changing anything in the speech provider's own
 console has no effect on your agent, so never point anyone there. Where the schema leaves an
 `elevenLabsSettings` field unset the provider's own default applies, **and those defaults drift** — so
-set a field explicitly when its value matters. The exceptions are `speed` and the
+set a field explicitly when its value matters. The exceptions are `speed`, `turnTimeout` and the
 `mergeWithDefaultIgnoreTerms` / `noisyEnvironmentDetection` switches, which are always sent: an unset
-`speed` as `1.0`, an unset switch as off.
+`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off.
 
 ---
 
@@ -436,6 +436,7 @@ where an omitted knob simply lets the provider's own default apply.
 | `elevenLabsSettings.interruptionIgnoreTermLanguages` | The languages the ignore-terms are matched in — set alongside `interruptionIgnoreTerms`, especially on multilingual agents. |
 | `elevenLabsSettings.backgroundSound` | Ambient bed under the agent (`preset` required when present; `volume` 0–1; `crossfadeLoop`). Use only when a subtle environment adds realism; keep `volume` low (~0.1–0.3) so it never masks speech. Omit for a clean line. |
 | `elevenLabsSettings.speed` | The user's choice, `0.7`–`1.2`; unset plays `1.0`, the natural pace. Leave it unset unless the user asks for a different pace. Around `0.9` suits callers who need time to follow (older callers, dense details such as numbers and addresses); around `1.1` suits short, routine exchanges. Toward either end the voice sounds less natural. |
+| `elevenLabsSettings.turnTimeout` | Seconds of caller silence before the agent speaks again to re-engage the caller, `1`–`30`; unset waits `7`. Leave it unset unless silences are cut short or drag. Raise it (around `10`–`15`) when callers need time to look something up (an order number, a card, a calendar) or speak slowly; lower it (around `4`–`5`) for quick, routine exchanges where a pause means the caller is unsure. Too long and a caller who has stopped talking sits in dead air; too short and the agent talks over callers who are still thinking. |
 | `elevenLabsSettings.mergeWithDefaultIgnoreTerms` | `true` adds the curated default acknowledgements for every language in `interruptionIgnoreTermLanguages`, so `interruptionIgnoreTerms` needs only the business's own words. Set the languages too, or there is nothing to merge. |
 | `elevenLabsSettings.noisyEnvironmentDetection` | When it detects a noisy line, the agent says `noisyEnvironmentMessage` **word for word**: no LLM rephrases it and nothing translates it. So write the message in the agent's primary language and add one entry to `noisyEnvironmentMessageTranslations` per secondary language; a language without one hears the primary-language message. Keep it short and actionable (move somewhere quieter, or call back). Leave detection off for calls placed from noisy sites on purpose, such as a workshop or a vehicle. It is an ElevenLabs Enterprise feature; the platform's voice workspace has it. |
 
@@ -610,6 +611,7 @@ a one-key object silently drops every other setting the agent had. Values: §7a-
 | The transcription mangles brand, product, or person names | `asrKeywords` (mirror the canonical-name list in the prompt, §7c) |
 | Callers interject short acknowledgements that cut the agent off mid-sentence | `interruptionIgnoreTerms` **with** `interruptionIgnoreTermLanguages`; `mergeWithDefaultIgnoreTerms` adds the common ones for those languages |
 | The user wants the agent to speak slower or faster | `speed` |
+| The agent re-engages callers too soon while they look something up, or leaves silences hanging too long | `turnTimeout` |
 | Callers often ring from noisy places and should be asked to move somewhere quieter | `noisyEnvironmentDetection` **with** `noisyEnvironmentMessage` (and a translation per secondary language) |
 | A subtle ambience adds realism | `backgroundSound`: `preset` (required whenever the object is present) + `volume` `0`–`1` kept low + `crossfadeLoop` |
 

@@ -137,7 +137,7 @@ never rely on the runtime fallback.
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
    call is dispatched — recommend ≤ `90`. Omitted preserves the stored value.
-9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
+9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.turnTimeout` ∈ `[1,30]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
 10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12).
 11. Skill / scenario rules — §6 / §7.
 
@@ -794,11 +794,13 @@ company-scoped reference (`toolReferenceId`, `agentId`, `groupId`, `knowledgeBas
 
 Optional object exposing ElevenLabs `conversation_config` knobs. Meaningful only when the agent's
 `provider` is `elevenlabs` (ignored on Deepgram). Every knob is **omit-to-let-provider-default**: leave a
-field unset to accept ElevenLabs' own default (except `speed` and the `mergeWithDefaultIgnoreTerms` /
-`noisyEnvironmentDetection` switches, which are always sent: an unset `speed` as `1.0`, an unset switch as
-off), and set one **only to solve a specific problem** —
+field unset to accept ElevenLabs' own default (except `speed`, `turnTimeout` and the
+`mergeWithDefaultIgnoreTerms` / `noisyEnvironmentDetection` switches, which are always sent: an unset
+`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off), and set one **only to solve a
+specific problem** —
 turn-taking that cuts callers off or lags, background noise/voices, mis-heard brand names, backchannel
-that interrupts, ambience, a speaking pace that suits the callers, or a noisy line. **When to reach
+that interrupts, ambience, a speaking pace that suits the callers, a silence wait that suits the callers,
+or a noisy line. **When to reach
 for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when).
 
 ```jsonc
@@ -816,6 +818,7 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
     "crossfadeLoop": true                         // optional, seamlessly loop the bed
   },
   "speed": 0.9,                                   // speaking speed, 0.7–1.2 (1.0 = natural pace)
+  "turnTimeout": 10,                              // seconds of caller silence before the agent re-engages, 1–30 (unset = 7)
   "mergeWithDefaultIgnoreTerms": true,            // add the curated default ignore-terms for the listed languages
   "noisyEnvironmentDetection": true,              // say noisyEnvironmentMessage when the line is noisy
   "noisyEnvironmentMessage": "...",               // REQUIRED when detection is on; spoken word for word, in the agent's language
@@ -827,7 +830,7 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
 
 - The API enforces the `turnEagerness` / `turnModel` enums, `backgroundSound.preset`
   (required-when-present, the 9-value enum), `backgroundSound.volume` (range `[0,1]`), `speed` (range
-  `[0.7,1.2]`), `noisyEnvironmentMessage` (required when `noisyEnvironmentDetection` is true) and the
+  `[0.7,1.2]`), `turnTimeout` (range `[1,30]`), `noisyEnvironmentMessage` (required when `noisyEnvironmentDetection` is true) and the
   `noisyEnvironmentMessageTranslations` keys (secondary languages only); the remaining
   sub-fields' types are unchecked server-side, so `validate_config.py` holds the line — each field above
   must have exactly the shape shown. `vad` is a flag, not an object: the nested `background_voice_detection`
@@ -844,6 +847,9 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
   whole object to play no bed.
 - **`speed`** — the speaking speed of the agent's voice, a number from `0.7` to `1.2` inclusive
   (`out-of-range` outside it); `1.0` is natural pace and is what an unset `speed` plays.
+- **`turnTimeout`** — the seconds of caller silence the agent waits before it speaks again to re-engage
+  the caller, a number from `1` to `30` inclusive, decimals allowed (`out-of-range` outside it); an unset
+  `turnTimeout` waits `7`.
 - **`mergeWithDefaultIgnoreTerms`** — bool, unset means off. When true, the curated default ignore-terms
   for each language in `interruptionIgnoreTermLanguages` are added to `interruptionIgnoreTerms`, so the
   agent needs only the terms the defaults miss.

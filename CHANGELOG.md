@@ -5,8 +5,13 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
-## 0.3.7 — 2026-12-15
+## 0.3.7 — 2026-12-17
 
+- **`voice-agent-builder` sets how long the agent waits through a silence.** `elevenLabsSettings.turnTimeout`
+  is the seconds of caller silence before the agent speaks again to re-engage the caller, `1` to `30`
+  (unset waits `7`, as agents do today). The guidance leaves it unset unless silences are cut short or drag,
+  and says when to raise it (callers who need time to look something up, slow speakers) or lower it. The
+  validator refuses a value outside `1` to `30` or one that is not a number, as the save does.
 - **`voice-agent-builder` sets the speaking speed.** `elevenLabsSettings.speed` (`0.7` to `1.2`, unset plays
   the natural `1.0`) is now the user's choice rather than a platform setting. The guidance leaves it unset
   unless the user asks for a different pace, and says when a slower or faster pace suits the callers.

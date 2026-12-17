@@ -199,9 +199,11 @@ BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §1
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
 # schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str", "str[]",
-# "object" (backgroundSound), "speed", "translations", or a set of allowed strings. Nothing downstream
+# "object" (backgroundSound), "translations", a (low, high) number range, or a set of allowed strings. Nothing downstream
 # type-checks most of these, so a plausible-looking wrong shape (an object where a flag belongs) would
 # otherwise reach the API unremarked.
+SPEED_RANGE = (0.7, 1.2)                                       # schema.md §10
+TURN_TIMEOUT_RANGE = (1, 30)                                   # schema.md §10
 ELEVENLABS_SETTING_SHAPES = {
     "speculativeTurn": "bool",
     "turnEagerness": TURN_EAGERNESS,
@@ -211,13 +213,13 @@ ELEVENLABS_SETTING_SHAPES = {
     "interruptionIgnoreTerms": "str[]",
     "interruptionIgnoreTermLanguages": "str[]",
     "backgroundSound": "object",
-    "speed": "speed",
+    "speed": SPEED_RANGE,
     "mergeWithDefaultIgnoreTerms": "bool",
     "noisyEnvironmentDetection": "bool",
     "noisyEnvironmentMessage": "str",
     "noisyEnvironmentMessageTranslations": "translations",
+    "turnTimeout": TURN_TIMEOUT_RANGE,
 }
-SPEED_RANGE = (0.7, 1.2)                                       # schema.md §10
 
 
 # `skills` is the container key for the whole skills section, so it has no fields.json topLevel row of
@@ -879,11 +881,11 @@ def validate(cfg, fields, rep):
                 rep.err("bad-type", where, "Expected a list of non-empty strings (schema §10).")
             elif shape == "object":
                 check_background_sound(val, where, rep)
-            elif shape == "speed":
+            elif isinstance(shape, tuple):
                 if not is_num(val):
-                    rep.err("bad-type", where, "Expected a number from %s to %s (schema §10)." % SPEED_RANGE)
-                elif not (SPEED_RANGE[0] <= val <= SPEED_RANGE[1]):
-                    rep.err("out-of-range", where, "Must be from %s to %s (schema §10)." % SPEED_RANGE)
+                    rep.err("bad-type", where, "Expected a number from %s to %s (schema §10)." % shape)
+                elif not (shape[0] <= val <= shape[1]):
+                    rep.err("out-of-range", where, "Must be from %s to %s (schema §10)." % shape)
             elif shape == "str" and not isinstance(val, str):
                 rep.err("bad-type", where, "Expected a string (schema §10).")
             elif shape == "translations":
