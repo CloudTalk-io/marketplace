@@ -71,7 +71,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 | `llm` | generate | string | ❌ (emit it) | a canonical model ID (§4.2) offered by `provider` | The agent's LLM. Filled at creation, kept on every save; omitted = keep the stored one (§5). |
 | `dialTime` | generate | int | ❌ | `0` or `5`–`120` s; `0` = provider default; preserve-on-omit on PUT | Ring/no-answer timeout. Values above `90` fail when the call is dispatched — keep it ≤ `90` (§3.8). |
 | `elevenLabsSettings` | generate | object | ❌ | see §10 | ElevenLabs-only tuning; ignored on Deepgram. |
-| `openaiSettings` | generate | object | ❌ | see §12 | GPT-Live voice and reasoning effort; read on `openai-gpt-live-1` only. |
+| `openaiSettings` | generate | object | ❌ | see §12 | GPT-Live voice, reasoning effort and turn timeout; read on `openai-gpt-live-1` only. |
 | `verbosity` | generate | string | ❌ | `"concise"` \| `"standard"` \| `"thorough"`; `""`/omitted = unset | Response-length preset; platform default `standard` (§11). |
 | `tone` | generate | string[] | ❌ | each ∈ the 6-label allowlist (§11); `[]`/omitted = unset | Identity tone presets; platform default `["friendly","direct"]`; no free text (§11). |
 | `startSpeakingFirst` | generate | bool | ✅ | **must be `true` when inbound** (platform-enforced) | Gates `greeting`. Author-supplied in Expert Mode and respected; the wizard derives it as `!!greeting`, but that's the wizard path, not Expert Mode (§ greeting note). |
@@ -138,7 +138,7 @@ never rely on the runtime fallback.
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
    call is dispatched — recommend ≤ `90`. Omitted preserves the stored value.
 9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.turnTimeout` ∈ `[1,30]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
-10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12).
+10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12); `.turnTimeout` ∈ `[1,30]` on every provider.
 11. Skill / scenario rules — §6 / §7.
 
 > The only *structural* validation on the outbound number is rules 1–2 — nothing here checks that the
@@ -903,17 +903,18 @@ response-guideline prose in `goalPrompt`.
 
 ---
 
-## 12. `openaiSettings` — GPT-Live voice and reasoning  (`openai-gpt-live-1` only)
+## 12. `openaiSettings` — GPT-Live voice, reasoning and turn timeout  (`openai-gpt-live-1` only)
 
 Read only when the provider the save keeps is `openai-gpt-live-1` (the one sent, else the stored one). On
 another provider it is kept as sent and not read. The validator checks the `voice` / `reasoningEffort` enums
-only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns to pin it); shape and
-unknown-key checks run on every provider.
+only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns to pin it); shape, the
+`turnTimeout` range and unknown-key checks run on every provider.
 
 ```jsonc
 "openaiSettings": {
   "voice": "cedar",          // the voice the agent speaks; default "cedar"
-  "reasoningEffort": "low"   // how hard the model reasons before it replies; default "low"
+  "reasoningEffort": "low",  // how hard the model reasons before it replies; default "low"
+  "turnTimeout": 10          // seconds of caller silence before the agent checks in, 1–30 (unset = 7)
 }
 ```
 
@@ -933,6 +934,9 @@ unknown-key checks run on every provider.
   | `openai - gpt-5.4`, `openai - gpt-5.4-mini`, `openai - gpt-5.5`, `openai - gpt-5.6-luna`, `openai - gpt-5.6-terra` | every value but `minimal` |
   | `openai - gpt-6-astra` | `low`, `medium`, `high`, `xhigh` |
 
+- **`turnTimeout`** — the seconds of caller silence the agent waits before it checks in on the caller (asks
+  whether they are still there), a number from `1` to `30` inclusive, decimals allowed (`out-of-range` at
+  `openaiSettings.turnTimeout` outside it, `bad-type` when not a number); an unset `turnTimeout` waits `7`.
 - No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
 - The top-level `voice` is ignored on GPT-Live, but a connected create still requires a library voice: send
   any one, and the spoken voice here (§4.4).

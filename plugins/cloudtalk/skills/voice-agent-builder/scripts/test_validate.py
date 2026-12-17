@@ -1893,6 +1893,20 @@ expect_at("an undocumented openaiSettings field", openai_settings(voice="cedar",
           "ERROR", "unknown-field", "openaiSettings.speed")
 expect_at("openaiSettings as a string", lambda c: (on_openai(c), c.__setitem__("openaiSettings", "cedar")),
           "ERROR", "bad-type", "openaiSettings")
+expect_clean("GPT-Live turnTimeout at the lower bound", openai_settings(voice="cedar", turnTimeout=1))
+expect_clean("GPT-Live turnTimeout at the upper bound", openai_settings(voice="cedar", turnTimeout=30))
+expect_clean("GPT-Live turnTimeout with a fraction", openai_settings(voice="cedar", turnTimeout=7.5))
+expect_at("GPT-Live turnTimeout just below 1", openai_settings(turnTimeout=0.99),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout just above 30", openai_settings(turnTimeout=30.01),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout as a string", openai_settings(turnTimeout="7"),
+          "ERROR", "bad-type", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout as a flag", openai_settings(turnTimeout=True),
+          "ERROR", "bad-type", "openaiSettings.turnTimeout")
+expect_at("an out-of-range openaiSettings.turnTimeout on ElevenLabs is still a wrong shape",
+          lambda c: c.__setitem__("openaiSettings", {"turnTimeout": 31}),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
 _cfg = copy.deepcopy(BASE)
 _cfg["openaiSettings"] = {"voice": "cgSgspJ2msm6clMCkdW9", "reasoningEffort": "maximum"}
 if error_codes(_cfg) or "openai-settings-ignored" not in warn_codes(_cfg):
@@ -1976,6 +1990,8 @@ if (_subs.get("voice", {}).get("enum") != OPENAI_VOICES or _subs["voice"].get("d
         or _subs.get("reasoningEffort", {}).get("enum") != OPENAI_EFFORTS
         or _subs["reasoningEffort"].get("default") != "low"):
     failures.append("fields.json openaiSettings: voice (31, default cedar) and reasoningEffort (6, default low)")
+if _subs.get("turnTimeout", {}).get("type") != "float" or _subs["turnTimeout"].get("range") != [1, 30]:
+    failures.append("fields.json openaiSettings: turnTimeout is a float in [1, 30]")
 if OPENAI not in _top["provider"]["enum"] or "openai" in _top["provider"]["enum"]:
     failures.append("fields.json provider enum must offer openai-gpt-live-1 and never the retired openai")
 if _top["voice"].get("required") is not True:

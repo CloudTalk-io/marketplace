@@ -220,6 +220,7 @@ ELEVENLABS_SETTING_SHAPES = {
     "noisyEnvironmentMessageTranslations": "translations",
     "turnTimeout": TURN_TIMEOUT_RANGE,
 }
+OPENAI_SETTING_RANGES = {"turnTimeout": TURN_TIMEOUT_RANGE}  # schema.md §12
 
 
 # `skills` is the container key for the whole skills section, so it has no fields.json topLevel row of
@@ -882,10 +883,7 @@ def validate(cfg, fields, rep):
             elif shape == "object":
                 check_background_sound(val, where, rep)
             elif isinstance(shape, tuple):
-                if not is_num(val):
-                    rep.err("bad-type", where, "Expected a number from %s to %s (schema §10)." % shape)
-                elif not (shape[0] <= val <= shape[1]):
-                    rep.err("out-of-range", where, "Must be from %s to %s (schema §10)." % shape)
+                check_number_range(val, where, shape, "§10", rep)
             elif shape == "str" and not isinstance(val, str):
                 rep.err("bad-type", where, "Expected a string (schema §10).")
             elif shape == "translations":
@@ -1029,23 +1027,34 @@ def check_reasoning_effort_for_llm(effort, llm, rep):
                 % (effort, llm, sorted(allowed)))
 
 
+def check_number_range(val, where, bounds, section, rep):
+    if not is_num(val):
+        rep.err("bad-type", where, "Expected a number from %s to %s (schema %s)." % (bounds + (section,)))
+    elif not (bounds[0] <= val <= bounds[1]):
+        rep.err("out-of-range", where, "Must be from %s to %s (schema %s)." % (bounds + (section,)))
+
+
 def validate_openai_settings(cfg, rep, sent_provider):
-    """schema.md §12 — the shape is checked on every provider, the values only on a GPT-Live agent, the
-    only one that reads the block. An absent block keeps the stored one, so nothing is assumed."""
+    """schema.md §12 — the shape (types and the turnTimeout range) is checked on every provider, the enum
+    values only on a GPT-Live agent, the only one that reads the block. An absent block keeps the stored
+    one, so nothing is assumed."""
     if "openaiSettings" not in cfg:
         return
     settings = cfg["openaiSettings"]
     if not isinstance(settings, dict):
-        rep.err("bad-type", "openaiSettings", "Expected an object {voice, reasoningEffort} (schema §12).")
+        rep.err("bad-type", "openaiSettings",
+                "Expected an object {voice, reasoningEffort, turnTimeout} (schema §12).")
         return
     for key, val in settings.items():
         where = "openaiSettings.%s" % key
         allowed = OPENAI_SETTING_ENUMS.get(key)
-        if allowed is None:
+        if key in OPENAI_SETTING_RANGES:
+            check_number_range(val, where, OPENAI_SETTING_RANGES[key], "§12", rep)
+        elif allowed is None:
             rep.err("unknown-field", where,
                     "Not a documented openaiSettings field — the /validate endpoint (and this validator) reject "
                     "unknown keys, including nested ones. Allowed: %s (schema §12)."
-                    % ", ".join(sorted(OPENAI_SETTING_ENUMS)))
+                    % ", ".join(sorted(set(OPENAI_SETTING_ENUMS) | set(OPENAI_SETTING_RANGES))))
         elif not isinstance(val, str):
             rep.err("bad-type", where, "Expected a string (schema §12).")
         elif sent_provider == OPENAI_PROVIDER and val and val not in allowed:

@@ -10,8 +10,10 @@ marketplace (Check for updates, or Sync automatically).
 - **`voice-agent-builder` sets how long the agent waits through a silence.** `elevenLabsSettings.turnTimeout`
   is the seconds of caller silence before the agent speaks again to re-engage the caller, `1` to `30`
   (unset waits `7`, as agents do today). The guidance leaves it unset unless silences are cut short or drag,
-  and says when to raise it (callers who need time to look something up, slow speakers) or lower it. The
-  validator refuses a value outside `1` to `30` or one that is not a number, as the save does.
+  and says when to raise it (callers who need time to look something up, slow speakers) or lower it.
+  GPT-Live agents get the same wait as `openaiSettings.turnTimeout`: the seconds of caller silence before the
+  agent checks in on the caller, same range, unset waits `7`. The validator refuses either value outside `1`
+  to `30` or one that is not a number, as the save does.
 - **`voice-agent-builder` sets the speaking speed.** `elevenLabsSettings.speed` (`0.7` to `1.2`, unset plays
   the natural `1.0`) is now the user's choice rather than a platform setting. The guidance leaves it unset
   unless the user asks for a different pace, and says when a slower or faster pace suits the callers.
