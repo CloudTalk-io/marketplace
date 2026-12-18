@@ -80,21 +80,22 @@ ELEVENLABS_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
     "openai - gpt-4.1-nano", "openai - gpt-5", "openai - gpt-5-mini", "openai - gpt-5-nano",
     "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.4-mini",
-    "openai - gpt-5.4-nano", "openai - gpt-5.5", "anthropic - claude-haiku-4-5",
-    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "anthropic - claude-sonnet-5",
-    "anthropic - claude-sonnet-5-5", "google - gemini-2.5-flash",
-    "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
+    "openai - gpt-5.4-nano", "openai - gpt-5.5", "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
+    "openai - gpt-6-luna", "openai - gpt-6.1-terra", "anthropic - claude-haiku-4-5",
+    "anthropic - claude-haiku-5-5", "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6",
+    "anthropic - claude-sonnet-5", "anthropic - claude-sonnet-5-5", "anthropic - claude-opus-4-6",
+    "anthropic - claude-opus-4-7", "anthropic - claude-opus-4-8", "anthropic - claude-opus-5",
+    "google - gemini-2.5-flash", "google - gemini-2.5-flash-lite", "google - gemini-3-flash-preview",
     "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash", "google - gemini-3.5-flash-lite",
-    "google - gemini-3.6-flash", "google - gemini-3.8-flash",
-    "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b", "deepseek - deepseek-v41-flash",
-    "openai - gpt-5.6-luna", "openai - gpt-5.6-terra",
+    "google - gemini-3.6-flash", "google - gemini-3.8-flash", "qwen - qwen36-35b-a3b",
+    "qwen - qwen35-397b-a17b", "deepseek - deepseek-v41-flash",
 }
 DEEPGRAM_MODELS = {
     "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
     "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
-    "openai - gpt-5.4-nano", "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash",
-    "google - gemini-3-flash-preview", "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash",
-    "openai - gpt-5.6-luna",
+    "openai - gpt-5.4-nano", "openai - gpt-5.6-luna", "openai - gpt-oss-20b",
+    "anthropic - claude-haiku-4-5", "google - gemini-2.5-flash", "google - gemini-3-flash-preview",
+    "google - gemini-3.1-flash-lite", "google - gemini-3.5-flash",
 }
 OPENAI_MODELS = {
     "openai - gpt-5.4", "openai - gpt-5.4-mini", "openai - gpt-5.5", "openai - gpt-5.6-luna",
@@ -113,14 +114,26 @@ LEGACY_LLM_ALIASES = {
     "anthropic - claude-3-haiku": "anthropic - claude-haiku-4-5",
     "anthropic - claude-3-haiku-20240307": "anthropic - claude-haiku-4-5",
     "anthropic - claude-3-7-sonnet": "anthropic - claude-sonnet-4-5",
-    "google - gemini-2.0-flash-lite": "google - gemini-2.5-flash-lite",
-    "google - gemini-1.5-pro": "google - gemini-2.5-flash",
+    "google - gemini-2.0-flash-lite": "google - gemini-3.5-flash-lite",
+    "google - gemini-1.5-pro": "google - gemini-3.5-flash",
 }
-# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`; the API maps each back to the
-# canonical `openai - <model>`. Derived from DEEPGRAM_MODELS, so only a model Deepgram offers has one.
-NATIVE_LLM_MASKS = {
-    "open_ai - " + m[len("openai - "):]: m for m in DEEPGRAM_MODELS if m.startswith("openai - ")
+# schema.md §4.2 — Deepgram's native masks spell OpenAI `open_ai - <model>`, and the model it runs through
+# another host carries that host's path; the API maps each back to the canonical ID. Only a model Deepgram
+# offers has one.
+DEEPGRAM_HOSTED_MASKS = {
+    "openai - gpt-oss-20b": "groq - openai/gpt-oss-20b",
 }
+
+
+def deepgram_mask(model):
+    if model in DEEPGRAM_HOSTED_MASKS:
+        return DEEPGRAM_HOSTED_MASKS[model]
+    if model.startswith("openai - "):
+        return "open_ai - " + model[len("openai - "):]
+    return model
+
+
+NATIVE_LLM_MASKS = {deepgram_mask(m): m for m in DEEPGRAM_MODELS if deepgram_mask(m) != m}
 
 # schema.md §4.4 — built-in premade voice IDs (global, self-contained). These four are usable on BOTH
 # providers (CloudTalk serves ElevenLabs voices for every provider); the full catalog lives in the
@@ -137,6 +150,17 @@ OPENAI_VOICES = {
 }
 OPENAI_REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh"}
 OPENAI_SETTING_ENUMS = {"voice": OPENAI_VOICES, "reasoningEffort": OPENAI_REASONING_EFFORTS}
+# schema.md §12 — the efforts each GPT-Live backend model accepts, keyed by the model part of its canonical
+# ID; the save refuses any other effort of the enum. No GPT-Live model takes `minimal`.
+_ALL_BUT_MINIMAL = frozenset(OPENAI_REASONING_EFFORTS - {"minimal"})
+OPENAI_REASONING_EFFORTS_BY_MODEL = {
+    "gpt-5.4": _ALL_BUT_MINIMAL,
+    "gpt-5.4-mini": _ALL_BUT_MINIMAL,
+    "gpt-5.5": _ALL_BUT_MINIMAL,
+    "gpt-5.6-luna": _ALL_BUT_MINIMAL,
+    "gpt-5.6-terra": _ALL_BUT_MINIMAL,
+    "gpt-6-astra": frozenset({"low", "medium", "high", "xhigh"}),
+}
 
 PROPERTY_TYPES = {"STRING", "NUMBER", "BOOLEAN", "ARRAY"}      # schema.md §6.3 (UPPERCASE)
 # schema.md §6.3 — allowed values of an extractData property, mirroring voice-agent-api's limits. The
@@ -174,9 +198,12 @@ BACKGROUND_SOUND_PRESETS = {                                   # schema.md §10
 BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §10 — preset required
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
-# schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str[]",
-# "object", or a set of allowed strings. Nothing downstream type-checks these, so a plausible-looking
-# wrong shape (an object where a flag belongs) would otherwise reach the API unremarked.
+# schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str", "str[]",
+# "object" (backgroundSound), "translations", a (low, high) number range, or a set of allowed strings. Nothing downstream
+# type-checks most of these, so a plausible-looking wrong shape (an object where a flag belongs) would
+# otherwise reach the API unremarked.
+SPEED_RANGE = (0.7, 1.2)                                       # schema.md §10
+TURN_TIMEOUT_RANGE = (1, 30)                                   # schema.md §10
 ELEVENLABS_SETTING_SHAPES = {
     "speculativeTurn": "bool",
     "turnEagerness": TURN_EAGERNESS,
@@ -186,7 +213,14 @@ ELEVENLABS_SETTING_SHAPES = {
     "interruptionIgnoreTerms": "str[]",
     "interruptionIgnoreTermLanguages": "str[]",
     "backgroundSound": "object",
+    "speed": SPEED_RANGE,
+    "mergeWithDefaultIgnoreTerms": "bool",
+    "noisyEnvironmentDetection": "bool",
+    "noisyEnvironmentMessage": "str",
+    "noisyEnvironmentMessageTranslations": "translations",
+    "turnTimeout": TURN_TIMEOUT_RANGE,
 }
+OPENAI_SETTING_RANGES = {"turnTimeout": TURN_TIMEOUT_RANGE}  # schema.md §12
 
 
 # `skills` is the container key for the whole skills section, so it has no fields.json topLevel row of
@@ -496,6 +530,23 @@ def check_background_sound(val, where, rep):
             rep.err("unknown-field", "%s.%s" % (where, k),
                     "Not a documented backgroundSound field — the /validate endpoint (and this validator) "
                     "reject unknown keys, including nested ones; the save silently drops them (schema §10).")
+
+
+def check_noisy_translations(val, where, secondary, rep):
+    """noisyEnvironmentMessageTranslations (schema §10): one non-blank message per secondary language."""
+    if not isinstance(val, dict):
+        rep.err("bad-type", where, "Expected an object of language code to message (schema §10).")
+        return
+    allowed = set(c for c in secondary if isinstance(c, str)) if isinstance(secondary, list) else set()
+    for code, text in val.items():
+        if code not in allowed:
+            rep.err("translation-not-secondary-language", "%s.%s" % (where, code),
+                    "%r is not a secondary language of the agent — translate the message only into the "
+                    "codes in secondaryLanguages (schema §10)." % code)
+        if not isinstance(text, str):
+            rep.err("bad-type", "%s.%s" % (where, code), "Expected a message string (schema §10).")
+        elif not text.strip():
+            rep.err("missing-required", "%s.%s" % (where, code), "The message must not be blank (schema §10).")
 
 
 # ---------------------------------------------------------------------------
@@ -831,6 +882,17 @@ def validate(cfg, fields, rep):
                 rep.err("bad-type", where, "Expected a list of non-empty strings (schema §10).")
             elif shape == "object":
                 check_background_sound(val, where, rep)
+            elif isinstance(shape, tuple):
+                check_number_range(val, where, shape, "§10", rep)
+            elif shape == "str" and not isinstance(val, str):
+                rep.err("bad-type", where, "Expected a string (schema §10).")
+            elif shape == "translations":
+                check_noisy_translations(val, where, cfg.get("secondaryLanguages"), rep)
+        message = els.get("noisyEnvironmentMessage")
+        if els.get("noisyEnvironmentDetection") is True and not (isinstance(message, str) and message.strip()):
+            rep.err("missing-required", "elevenLabsSettings.noisyEnvironmentMessage",
+                    "Required when noisyEnvironmentDetection is true; the agent speaks it word for word, so "
+                    "write it in the agent's language (schema §10).")
         terms = els.get("interruptionIgnoreTerms")
         if isinstance(terms, list) and terms and not els.get("interruptionIgnoreTermLanguages"):
             rep.warn("interruption-terms-no-languages", "elevenLabsSettings.interruptionIgnoreTermLanguages",
@@ -945,28 +1007,61 @@ def is_retired_provider(value):
     return isinstance(value, str) and value in RETIRED_PROVIDER_IDS
 
 
+def check_reasoning_effort_for_llm(effort, llm, rep):
+    """schema.md §12 — an effort of the enum that the backend model does not accept. Without an `llm` the
+    stored model decides, which this cannot see, unless no model accepts the effort at all; a model without a
+    row is left to the LLM checks."""
+    if not (isinstance(effort, str) and effort in OPENAI_REASONING_EFFORTS):
+        return
+    if not (isinstance(llm, str) and llm.strip()):
+        if not any(effort in allowed for allowed in OPENAI_REASONING_EFFORTS_BY_MODEL.values()):
+            rep.err("reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort",
+                    "%r is a reasoning effort no GPT-Live model accepts — the save refuses it (schema §12)."
+                    % effort)
+        return
+    model = llm.split(" - ", 1)[1] if " - " in llm else llm
+    allowed = OPENAI_REASONING_EFFORTS_BY_MODEL.get(model)
+    if allowed is not None and effort not in allowed:
+        rep.err("reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort",
+                "%r is not a reasoning effort %r accepts — the save refuses it. Use one of %s (schema §12)."
+                % (effort, llm, sorted(allowed)))
+
+
+def check_number_range(val, where, bounds, section, rep):
+    if not is_num(val):
+        rep.err("bad-type", where, "Expected a number from %s to %s (schema %s)." % (bounds + (section,)))
+    elif not (bounds[0] <= val <= bounds[1]):
+        rep.err("out-of-range", where, "Must be from %s to %s (schema %s)." % (bounds + (section,)))
+
+
 def validate_openai_settings(cfg, rep, sent_provider):
-    """schema.md §12 — the shape is checked on every provider, the values only on a GPT-Live agent, the
-    only one that reads the block. An absent block keeps the stored one, so nothing is assumed."""
+    """schema.md §12 — the shape (types and the turnTimeout range) is checked on every provider, the enum
+    values only on a GPT-Live agent, the only one that reads the block. An absent block keeps the stored
+    one, so nothing is assumed."""
     if "openaiSettings" not in cfg:
         return
     settings = cfg["openaiSettings"]
     if not isinstance(settings, dict):
-        rep.err("bad-type", "openaiSettings", "Expected an object {voice, reasoningEffort} (schema §12).")
+        rep.err("bad-type", "openaiSettings",
+                "Expected an object {voice, reasoningEffort, turnTimeout} (schema §12).")
         return
     for key, val in settings.items():
         where = "openaiSettings.%s" % key
         allowed = OPENAI_SETTING_ENUMS.get(key)
-        if allowed is None:
+        if key in OPENAI_SETTING_RANGES:
+            check_number_range(val, where, OPENAI_SETTING_RANGES[key], "§12", rep)
+        elif allowed is None:
             rep.err("unknown-field", where,
                     "Not a documented openaiSettings field — the /validate endpoint (and this validator) reject "
                     "unknown keys, including nested ones. Allowed: %s (schema §12)."
-                    % ", ".join(sorted(OPENAI_SETTING_ENUMS)))
+                    % ", ".join(sorted(set(OPENAI_SETTING_ENUMS) | set(OPENAI_SETTING_RANGES))))
         elif not isinstance(val, str):
             rep.err("bad-type", where, "Expected a string (schema §12).")
         elif sent_provider == OPENAI_PROVIDER and val and val not in allowed:
             rep.err("bad-enum", where, "%r is not one of %s — the save refuses it (schema §12)."
                     % (val, sorted(allowed)))
+    if sent_provider == OPENAI_PROVIDER:
+        check_reasoning_effort_for_llm(settings.get("reasoningEffort"), effective(cfg, "llm"), rep)
     if sent_provider in ("elevenlabs", "deepgram"):
         rep.warn("openai-settings-ignored", "openaiSettings",
                  "The provider is %s — openaiSettings is kept as sent but not read (schema §12)." % sent_provider)

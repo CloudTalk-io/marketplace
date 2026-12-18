@@ -12,10 +12,12 @@ Checks:
      has no `topLevel` entry (the validator patches it in via EXTRA_TOPLEVEL_KEYS).
   2. fields.json's `tone` enum == validate_config.TONE_PRESETS, and the `elevenLabsSettings`
      subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS, and the
-     `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS == §12's `voice` and `reasoningEffort` lists.
+     `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS == §12's `voice` and `reasoningEffort` lists,
+     and its ranged subFields == OPENAI_SETTING_RANGES.
   3. The enums schema.md spells out in prose or tables == the ones the validator mirrors in code:
      §4.2's per-provider LLM matrix == ELEVENLABS_MODELS / DEEPGRAM_MODELS / OPENAI_MODELS; §4.3's language lists ==
-     ELEVENLABS_LANGS / DEEPGRAM_LANGS;
+     ELEVENLABS_LANGS / DEEPGRAM_LANGS; §12's per-model `reasoningEffort` table ==
+     OPENAI_REASONING_EFFORTS_BY_MODEL;
      §4.4's premade voice IDs == KNOWN_VOICE_IDS; §11's tone labels == TONE_PRESETS and its verbosity
      values == VERBOSITIES; §7.1's scenario actions == SCENARIO_ACTIONS (and fields.json's
      `scenarioActions` rows).
@@ -170,10 +172,18 @@ def check_enums(fields, schema_text):
                             % (sorted(declared), sorted(V.TONE_PRESETS)))
 
     oas = entry(fields, "openaiSettings")
-    declared_oas = {sub.get("path"): set(sub.get("enum") or []) for sub in (oas or {}).get("subFields") or []}
+    oas_subs = (oas or {}).get("subFields") or []
+    declared_oas = {sub.get("path"): set(sub["enum"]) for sub in oas_subs if "enum" in sub}
     if declared_oas != V.OPENAI_SETTING_ENUMS:
         problems.append("openaiSettings subFields: fields.json has %s, validate_config.OPENAI_SETTING_ENUMS "
                         "has %s" % (declared_oas, V.OPENAI_SETTING_ENUMS))
+    declared_oas_ranges = {sub.get("path"): tuple(sub["range"]) for sub in oas_subs if "range" in sub}
+    if declared_oas_ranges != V.OPENAI_SETTING_RANGES:
+        problems.append("openaiSettings ranges: fields.json has %s, validate_config.OPENAI_SETTING_RANGES "
+                        "has %s" % (declared_oas_ranges, V.OPENAI_SETTING_RANGES))
+    unshaped = sorted(sub.get("path") for sub in oas_subs if "enum" not in sub and "range" not in sub)
+    if unshaped:
+        problems.append("openaiSettings subFields without an enum or a range: %s" % unshaped)
     documented_oas = parse_openai_setting_lists(schema_text)
     for key in sorted(V.OPENAI_SETTING_ENUMS):
         if key not in documented_oas:
@@ -200,6 +210,37 @@ def check_enums(fields, schema_text):
         problems.append("backgroundSound subFields: fields.json has %s, "
                         "validate_config.BACKGROUND_SOUND_FIELDS has %s"
                         % (sorted(declared_bg), sorted(V.BACKGROUND_SOUND_FIELDS)))
+    return problems
+
+
+def check_effort_table(schema_text):
+    """§12's per-model `reasoningEffort` table == validate_config.OPENAI_REASONING_EFFORTS_BY_MODEL."""
+    lines = schema_text.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip().startswith("| `llm` | Accepted `reasoningEffort`")), None)
+    if start is None:
+        return ["schema.md: could not find the §12 per-model reasoningEffort table"]
+    every = V.OPENAI_SETTING_ENUMS["reasoningEffort"]
+    documented, problems = {}, []
+    for line in lines[start + 2:]:
+        if not line.strip().startswith("|"):
+            break
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        values = set(re.findall(r"`([^`]+)`", cells[1]))
+        accepted = every - values if cells[1].startswith("every value but") else values
+        for model in re.findall(r"`([^`]+)`", cells[0]):
+            if not model.startswith("openai - "):
+                problems.append("schema.md §12: `%s` is not an `openai - ` model" % model)
+                continue
+            name = model[len("openai - "):]
+            if name in documented:
+                problems.append("schema.md §12: `%s` is listed in more than one row" % model)
+            documented[name] = accepted
+    code = {m: set(a) for m, a in V.OPENAI_REASONING_EFFORTS_BY_MODEL.items()}
+    problems += compare("reasoningEffort table models", set(documented), set(code),
+                       "schema.md §12", "validate_config.OPENAI_REASONING_EFFORTS_BY_MODEL")
+    for model in sorted(set(documented) & set(code)):
+        problems += compare("reasoningEffort for %s" % model, documented[model], code[model],
+                            "schema.md §12", "validate_config.OPENAI_REASONING_EFFORTS_BY_MODEL")
     return problems
 
 
@@ -398,6 +439,7 @@ def main():
 
     problems = check_field_set(parse_toplevel_table(schema_text), fields)
     problems += check_enums(fields, schema_text)
+    problems += check_effort_table(schema_text)
     problems += check_llm_matrix(schema_text)
     problems += check_languages(schema_text)
     problems += check_voices(schema_text)
@@ -414,7 +456,7 @@ def main():
         return 1
     print("OK — schema.md, fields.json and validate_config.py agree (field set + tiers, LLM matrix, "
           "languages, voices, tone/verbosity, scenario actions, elevenLabsSettings sub-fields, openaiSettings "
-          "enums, transfer "
+          "enums, ranges and per-model efforts, transfer "
           "destinations, allowed-values limits).")
     return 0
 

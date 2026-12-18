@@ -5,6 +5,42 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.7 — 2026-12-17
+
+- **`voice-agent-builder` sets how long the agent waits through a silence.** `elevenLabsSettings.turnTimeout`
+  is the seconds of caller silence before the agent speaks again to re-engage the caller, `1` to `30`
+  (unset waits `7`, as agents do today). The guidance leaves it unset unless silences are cut short or drag,
+  and says when to raise it (callers who need time to look something up, slow speakers) or lower it.
+  GPT-Live agents get the same wait as `openaiSettings.turnTimeout`: the seconds of caller silence before the
+  agent checks in on the caller, same range, unset waits `7`. The validator refuses either value outside `1`
+  to `30` or one that is not a number, as the save does.
+- **`voice-agent-builder` sets the speaking speed.** `elevenLabsSettings.speed` (`0.7` to `1.2`, unset plays
+  the natural `1.0`) is now the user's choice rather than a platform setting. The guidance leaves it unset
+  unless the user asks for a different pace, and says when a slower or faster pace suits the callers.
+- **`voice-agent-builder` merges the default ignore-terms.** `mergeWithDefaultIgnoreTerms: true` adds the
+  curated default acknowledgements for every language in `interruptionIgnoreTermLanguages`, so
+  `interruptionIgnoreTerms` needs only the business's own words.
+- **`voice-agent-builder` handles noisy lines.** With `noisyEnvironmentDetection` on, the agent says
+  `noisyEnvironmentMessage` word for word when it detects a noisy line, such as asking the caller to move
+  somewhere quieter. The message is required while detection is on and is written in the agent's
+  language, with one entry in `noisyEnvironmentMessageTranslations` per secondary language. It is an
+  ElevenLabs Enterprise feature, which CloudTalk's voice workspace has.
+- **The validator refuses what the save refuses** for the new settings: a speed outside `0.7` to `1.2`,
+  detection switched on without a message, a blank translation, and a translation for a language that is
+  not one of the agent's secondary languages. It also checks each new setting's type. An agent without
+  them validates as before. The save keeps a translation the agent already stores when an edit sends it
+  back unchanged; the validator cannot see what is stored, so it flags that one too.
+- **GPT-Live reasoning effort follows the model.** The validator refuses a `reasoningEffort` the agent's
+  `llm` does not accept, as the save does: `minimal` on every GPT-Live model, and `none` on
+  `openai - gpt-6-astra`.
+- **More LLMs available: 41 in all, 39 on ElevenLabs, 16 on Deepgram and 6 on GPT-Live.** New on
+  ElevenLabs: GPT-6 Luna, GPT-6.1 Terra, Claude Haiku 5.5 and Claude Opus 4.6, 4.7, 4.8 and 5. New on
+  Deepgram: gpt-oss 20B. The validator accepts each on the providers that offer it, and Deepgram's own
+  spelling of its models. Qwen3.5 397B and DeepSeek Flash 4.1 are not available to ElevenLabs agents of
+  companies whose data stays in the EU.
+- **Retired Gemini names now map to current models:** `google - gemini-1.5-pro` saves as Gemini 3.5 Flash
+  and `google - gemini-2.0-flash-lite` as Gemini 3.5 Flash Lite, as the platform does.
+
 ## 0.3.6 — 2026-12-10
 
 - **`voice-agent-builder` knows OpenAI GPT-Live.** `provider` now also takes `openai-gpt-live-1`. It is an

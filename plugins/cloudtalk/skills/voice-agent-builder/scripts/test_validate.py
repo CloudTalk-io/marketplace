@@ -568,6 +568,65 @@ expect_warn("interruption terms without languages",
 expect_clean("interruption terms with languages",
              els(interruptionIgnoreTerms=["one moment"], interruptionIgnoreTermLanguages=["en"]))
 
+# 16e) Speaking speed, the default ignore-terms merge and noisy-environment detection, with the rules the
+# save enforces: speed 0.7-1.2, a message whenever detection is on, translations only for secondary languages.
+def multilingual_els(**settings):
+    return lambda c: c.update({"secondaryLanguages": ["es", "de"], "elevenLabsSettings": settings})
+
+expect_clean("speed at the lower bound", els(speed=0.7))
+expect_clean("speed at the upper bound", els(speed=1.2))
+expect_error("speed below 0.7", els(speed=0.69), "out-of-range")
+expect_error("speed above 1.2", els(speed=1.21), "out-of-range")
+expect_error("speed as a string", els(speed="fast"), "bad-type")
+expect_error("speed as a flag", els(speed=True), "bad-type")
+expect_clean("turnTimeout at the lower bound", els(turnTimeout=1))
+expect_clean("turnTimeout at the upper bound", els(turnTimeout=30))
+expect_clean("turnTimeout with a fraction", els(turnTimeout=7.5))
+expect_error("turnTimeout below 1", els(turnTimeout=0.5), "out-of-range")
+expect_error("turnTimeout just below 1", els(turnTimeout=0.99), "out-of-range")
+expect_error("turnTimeout above 30", els(turnTimeout=31), "out-of-range")
+expect_error("turnTimeout just above 30", els(turnTimeout=30.01), "out-of-range")
+expect_error("turnTimeout as a string", els(turnTimeout="7"), "bad-type")
+expect_error("turnTimeout as a flag", els(turnTimeout=True), "bad-type")
+expect_clean("merge with the default ignore terms",
+             els(mergeWithDefaultIgnoreTerms=True, interruptionIgnoreTermLanguages=["en"]))
+expect_error("mergeWithDefaultIgnoreTerms as a string", els(mergeWithDefaultIgnoreTerms="yes"), "bad-type")
+expect_error("noisyEnvironmentDetection as a string", els(noisyEnvironmentDetection="on"), "bad-type")
+expect_error("noisy detection on without a message", els(noisyEnvironmentDetection=True), "missing-required")
+expect_error("noisy detection on with a blank message",
+             els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="  "), "missing-required")
+expect_clean("noisy detection off without a message", els(noisyEnvironmentDetection=False))
+expect_error("noisyEnvironmentMessage as a list", els(noisyEnvironmentMessage=["hello"]), "bad-type")
+expect_clean("noisy detection with its message",
+             els(noisyEnvironmentDetection=True,
+                 noisyEnvironmentMessage="I can hear other voices around you. Could you move somewhere quieter?"))
+expect_clean("noisy message translated into each secondary language",
+             multilingual_els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="Please move somewhere quieter.",
+                              noisyEnvironmentMessageTranslations={"es": "Busque un lugar más tranquilo.",
+                                                                   "de": "Bitte gehen Sie an einen ruhigeren Ort."}))
+expect_error("a translation for a language the agent does not speak",
+             multilingual_els(noisyEnvironmentDetection=True, noisyEnvironmentMessage="Please move somewhere quieter.",
+                              noisyEnvironmentMessageTranslations={"fr": "Allez dans un endroit plus calme."}),
+             "translation-not-secondary-language")
+expect_error("a translation for the primary language",
+             multilingual_els(noisyEnvironmentMessageTranslations={"en": "Please move somewhere quieter."}),
+             "translation-not-secondary-language")
+expect_error("a translation on a single-language agent",
+             els(noisyEnvironmentMessageTranslations={"es": "Busque un lugar más tranquilo."}),
+             "translation-not-secondary-language")
+expect_error("noisyEnvironmentMessageTranslations as a list",
+             multilingual_els(noisyEnvironmentMessageTranslations=["es"]), "bad-type")
+expect_error("a blank translation",
+             multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "missing-required")
+expect_no_code("a blank translation is not a type error",
+               multilingual_els(noisyEnvironmentMessageTranslations={"es": " "}), "bad-type")
+expect_error("a translation as a number",
+             multilingual_els(noisyEnvironmentMessageTranslations={"es": 5}), "bad-type")
+expect_error("a translation when secondaryLanguages is not a list",
+             lambda c: c.update({"secondaryLanguages": "es",
+                                 "elevenLabsSettings": {"noisyEnvironmentMessageTranslations": {"es": "Hola."}}}),
+             "translation-not-secondary-language")
+
 # 16b) Same crash class on the transfer side: an unhashable destination must report, not TypeError.
 expect_error("destination as a list", transfer_rule(destination=["agent"]), "bad-type")
 expect_error("destination as an object", transfer_rule(destination={"type": "agent"}), "bad-type")
@@ -1636,8 +1695,65 @@ if error_codes(_stored) or warn_codes(_stored):
     failures.append("a stored agent with an external rule and allowed values must validate clean, got %s / %s"
                     % (error_codes(_stored), warn_codes(_stored)))
 
+# 38) The LLM sets are the API's registry, per provider, copied by hand: a model the API takes must not be
+# refused here, and one it refuses must not pass.
+_BOTH = {
+    "openai - gpt-4o-mini", "openai - gpt-4o", "openai - gpt-4.1", "openai - gpt-4.1-mini",
+    "openai - gpt-4.1-nano", "openai - gpt-5-mini", "openai - gpt-5-nano", "openai - gpt-5.4-mini",
+    "openai - gpt-5.4-nano", "openai - gpt-5.6-luna", "anthropic - claude-haiku-4-5",
+    "google - gemini-2.5-flash", "google - gemini-3-flash-preview", "google - gemini-3.1-flash-lite",
+    "google - gemini-3.5-flash",
+}
+_ELEVENLABS_ONLY = {
+    "openai - gpt-5", "openai - gpt-5.1", "openai - gpt-5.2", "openai - gpt-5.4", "openai - gpt-5.5",
+    "openai - gpt-5.6-terra", "openai - gpt-6-luna", "openai - gpt-6.1-terra",
+    "anthropic - claude-sonnet-4-5", "anthropic - claude-sonnet-4-6", "anthropic - claude-sonnet-5",
+    "anthropic - claude-sonnet-5-5", "anthropic - claude-haiku-5-5", "anthropic - claude-opus-5",
+    "anthropic - claude-opus-4-8", "anthropic - claude-opus-4-7", "anthropic - claude-opus-4-6",
+    "google - gemini-2.5-flash-lite", "google - gemini-3.5-flash-lite", "google - gemini-3.6-flash",
+    "google - gemini-3.8-flash", "qwen - qwen36-35b-a3b", "qwen - qwen35-397b-a17b",
+    "deepseek - deepseek-v41-flash",
+}
+_DEEPGRAM_ONLY = {"openai - gpt-oss-20b"}
+if V.ELEVENLABS_MODELS != _BOTH | _ELEVENLABS_ONLY:
+    failures.append("ELEVENLABS_MODELS must mirror the API: missing %s, extra %s"
+                    % (sorted((_BOTH | _ELEVENLABS_ONLY) - V.ELEVENLABS_MODELS),
+                       sorted(V.ELEVENLABS_MODELS - (_BOTH | _ELEVENLABS_ONLY))))
+if V.DEEPGRAM_MODELS != _BOTH | _DEEPGRAM_ONLY:
+    failures.append("DEEPGRAM_MODELS must mirror the API: missing %s, extra %s"
+                    % (sorted((_BOTH | _DEEPGRAM_ONLY) - V.DEEPGRAM_MODELS),
+                       sorted(V.DEEPGRAM_MODELS - (_BOTH | _DEEPGRAM_ONLY))))
+_ON_DEEPGRAM = {"provider": "deepgram", "language": "en-US"}
+for _model in sorted(_BOTH | _ELEVENLABS_ONLY):
+    expect_clean("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m))
+for _model in sorted(_BOTH | _DEEPGRAM_ONLY):
+    expect_clean("%s on Deepgram" % _model, lambda c, m=_model: c.update(_ON_DEEPGRAM, llm=m))
+for _model in sorted(_ELEVENLABS_ONLY):
+    expect_error("%s on Deepgram" % _model, lambda c, m=_model: c.update(_ON_DEEPGRAM, llm=m),
+                 "llm-provider-mismatch")
+for _model in sorted(_DEEPGRAM_ONLY):
+    expect_error("%s on ElevenLabs" % _model, lambda c, m=_model: c.__setitem__("llm", m),
+                 "llm-provider-mismatch")
+# Deepgram's own spelling of a model, normalized to the canonical ID on save.
+for _mask, _canonical in (("open_ai - gpt-5.6-luna", "openai - gpt-5.6-luna"),
+                          ("groq - openai/gpt-oss-20b", "openai - gpt-oss-20b")):
+    if V.NATIVE_LLM_MASKS.get(_mask) != _canonical:
+        failures.append("native mask %r must normalize to %r, got %r"
+                        % (_mask, _canonical, V.NATIVE_LLM_MASKS.get(_mask)))
+    _cfg = copy.deepcopy(BASE)
+    _cfg.update(_ON_DEEPGRAM, llm=_mask)
+    if error_codes(_cfg) or warn_codes(_cfg) or "llm-native-mask" not in info_codes(_cfg):
+        failures.append("%s on Deepgram: expected an INFO llm-native-mask only, got %s / %s / %s"
+                        % (_mask, error_codes(_cfg), warn_codes(_cfg), info_codes(_cfg)))
+expect_error("an OpenAI spelling Deepgram does not use for gpt-oss",
+             lambda c: c.update(_ON_DEEPGRAM, llm="open_ai - gpt-oss-20b"), "llm-invalid")
+for _alias, _target in (("google - gemini-2.0-flash-lite", "google - gemini-3.5-flash-lite"),
+                        ("google - gemini-1.5-pro", "google - gemini-3.5-flash")):
+    if V.LEGACY_LLM_ALIASES.get(_alias) != _target:
+        failures.append("legacy alias %r must normalize to %r, got %r"
+                        % (_alias, _target, V.LEGACY_LLM_ALIASES.get(_alias)))
 
-# 38) OpenAI GPT-Live (`openai-gpt-live-1`) has its own LLM, voice and language lists. The agent speaks
+# 39) OpenAI GPT-Live (`openai-gpt-live-1`) has its own LLM, voice and language lists. The agent speaks
 # openaiSettings.voice, so a save needs no library voice (a connected create still sends one, which this
 # cannot tell from an update); `openai` is the retired id, read as the new one.
 OPENAI = "openai-gpt-live-1"
@@ -1686,7 +1802,47 @@ for _model in OPENAI_MODELS:
 for _voice in OPENAI_VOICES:
     expect_clean("GPT-Live voice %s" % _voice, openai_settings(voice=_voice))
 for _effort in OPENAI_EFFORTS:
-    expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+    if _effort != "minimal":
+        expect_clean("reasoning effort %s" % _effort, openai_settings(reasoningEffort=_effort))
+# Each backend model accepts only some efforts, and the save refuses the rest at the effort: minimal fits
+# no GPT-Live model, and gpt-6-astra does not take none.
+for _model in OPENAI_MODELS:
+    expect_at("minimal on %s" % _model, openai_with(llm=_model, openaiSettings={"reasoningEffort": "minimal"}),
+              "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+    for _effort in ("low", "medium", "high", "xhigh"):
+        expect_clean("%s on %s" % (_effort, _model),
+                     openai_with(llm=_model, openaiSettings={"reasoningEffort": _effort}))
+for _model in set(OPENAI_MODELS) - {"openai - gpt-6-astra"}:
+    expect_clean("none on %s" % _model, openai_with(llm=_model, openaiSettings={"reasoningEffort": "none"}))
+expect_at("a reasoning effort as a list on GPT-Live", openai_settings(reasoningEffort=["low"]),
+          "ERROR", "bad-type", "openaiSettings.reasoningEffort")
+expect_at("none on gpt-6-astra",
+          openai_with(llm="openai - gpt-6-astra", openaiSettings={"reasoningEffort": "none"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_at("the llmOverride alias decides the backend model",
+          openai_with(llmOverride="openai - gpt-6-astra", openaiSettings={"reasoningEffort": "none"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_no_code("an effort some model accepts, with no llm sent, is left to the stored model",
+               lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "none"})),
+               "reasoning-effort-llm-mismatch")
+expect_at("minimal with no llm sent, which no GPT-Live model accepts",
+          lambda c: (on_openai(c), c.pop("llm"), c.__setitem__("openaiSettings", {"reasoningEffort": "minimal"})),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_no_code("the effort is not checked on another provider",
+               lambda c: c.update({"llm": "openai - gpt-5.5", "openaiSettings": {"reasoningEffort": "minimal"}}),
+               "reasoning-effort-llm-mismatch")
+expect_no_code("the effort is not checked when no provider is sent",
+               lambda c: (c.pop("provider", None),
+                          c.update({"llm": "openai - gpt-5.5", "openaiSettings": {"reasoningEffort": "minimal"}})),
+               "reasoning-effort-llm-mismatch")
+expect_at("minimal with an empty llm", openai_with(llm="", openaiSettings={"reasoningEffort": "minimal"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_at("minimal with a whitespace-only llm", openai_with(llm="   ", openaiSettings={"reasoningEffort": "minimal"}),
+          "ERROR", "reasoning-effort-llm-mismatch", "openaiSettings.reasoningEffort")
+expect_error("llm as a list with an effort on GPT-Live",
+             openai_with(llm=["openai - gpt-6-astra"], openaiSettings={"reasoningEffort": "none"}), "bad-type")
+if set(V.OPENAI_REASONING_EFFORTS_BY_MODEL) != set(m.split(" - ", 1)[1] for m in V.OPENAI_MODELS):
+    failures.append("OPENAI_REASONING_EFFORTS_BY_MODEL needs one row per GPT-Live model")
 # GPT-Live keeps a knowledge base (read as inline text), so a KB there needs no ElevenLabs pin.
 expect_no_warn("knowledge base on GPT-Live needs no ElevenLabs pin",
                openai_with(knowledgeBaseIds=["66aa11bb22cc33dd44ee55ff"]), "kb-needs-elevenlabs-pin")
@@ -1731,10 +1887,26 @@ expect_at("a GPT-Live voice as the Deepgram voice",
           "ERROR", "voice-not-in-library", "voice")
 expect_at("an out-of-range reasoning effort", openai_settings(voice="cedar", reasoningEffort="maximum"),
           "ERROR", "bad-enum", "openaiSettings.reasoningEffort")
+expect_at("turnTimeout out of range", els(turnTimeout=31),
+          "ERROR", "out-of-range", "elevenLabsSettings.turnTimeout")
 expect_at("an undocumented openaiSettings field", openai_settings(voice="cedar", speed=1.2),
           "ERROR", "unknown-field", "openaiSettings.speed")
 expect_at("openaiSettings as a string", lambda c: (on_openai(c), c.__setitem__("openaiSettings", "cedar")),
           "ERROR", "bad-type", "openaiSettings")
+expect_clean("GPT-Live turnTimeout at the lower bound", openai_settings(voice="cedar", turnTimeout=1))
+expect_clean("GPT-Live turnTimeout at the upper bound", openai_settings(voice="cedar", turnTimeout=30))
+expect_clean("GPT-Live turnTimeout with a fraction", openai_settings(voice="cedar", turnTimeout=7.5))
+expect_at("GPT-Live turnTimeout just below 1", openai_settings(turnTimeout=0.99),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout just above 30", openai_settings(turnTimeout=30.01),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout as a string", openai_settings(turnTimeout="7"),
+          "ERROR", "bad-type", "openaiSettings.turnTimeout")
+expect_at("GPT-Live turnTimeout as a flag", openai_settings(turnTimeout=True),
+          "ERROR", "bad-type", "openaiSettings.turnTimeout")
+expect_at("an out-of-range openaiSettings.turnTimeout on ElevenLabs is still a wrong shape",
+          lambda c: c.__setitem__("openaiSettings", {"turnTimeout": 31}),
+          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
 _cfg = copy.deepcopy(BASE)
 _cfg["openaiSettings"] = {"voice": "cgSgspJ2msm6clMCkdW9", "reasoningEffort": "maximum"}
 if error_codes(_cfg) or "openai-settings-ignored" not in warn_codes(_cfg):
@@ -1818,6 +1990,8 @@ if (_subs.get("voice", {}).get("enum") != OPENAI_VOICES or _subs["voice"].get("d
         or _subs.get("reasoningEffort", {}).get("enum") != OPENAI_EFFORTS
         or _subs["reasoningEffort"].get("default") != "low"):
     failures.append("fields.json openaiSettings: voice (31, default cedar) and reasoningEffort (6, default low)")
+if _subs.get("turnTimeout", {}).get("type") != "float" or _subs["turnTimeout"].get("range") != [1, 30]:
+    failures.append("fields.json openaiSettings: turnTimeout is a float in [1, 30]")
 if OPENAI not in _top["provider"]["enum"] or "openai" in _top["provider"]["enum"]:
     failures.append("fields.json provider enum must offer openai-gpt-live-1 and never the retired openai")
 if _top["voice"].get("required") is not True:
