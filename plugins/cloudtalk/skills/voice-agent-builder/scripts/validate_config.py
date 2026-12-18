@@ -192,10 +192,15 @@ TRANSFER_TARGET_KEYS = ("agentId", "agentExtension", "groupId", "groupExtension"
 ANSWER_ACTIONS = {"admitUncertainty", "offerAlternative", "transferToHuman"}  # schema.md §6.5
 TURN_EAGERNESS = {"patient", "normal", "eager"}                # schema.md §10
 TURN_MODEL = {"turn_v2", "turn_v3"}                            # schema.md §10
+TTS_MODELS = {                                                 # schema.md §10
+    "eleven_flash_v2", "eleven_flash_v2_5", "eleven_v3_conversational", "eleven_v4_turbo",
+}
+ASR_MODELS = {"scribe_realtime", "scribe_v3_live"}             # schema.md §10
 BACKGROUND_SOUND_PRESETS = {                                   # schema.md §10
     "office", "office2", "restaurant", "city", "typing", "elevator", "elevator2", "elevator3", "elevator4",
 }
 BACKGROUND_SOUND_FIELDS = ("preset", "volume", "crossfadeLoop")  # schema.md §10 — preset required
+BACKGROUND_SOUND_VOLUME_RANGE = (0, 1)                         # schema.md §10
 TONE_PRESETS = {"professional", "friendly", "casual", "calm", "empathetic", "direct"}  # schema.md §11
 VERBOSITIES = {"concise", "standard", "thorough"}              # schema.md §11
 # schema.md §10 — the object's documented sub-fields and the shape each one takes: "bool", "str", "str[]",
@@ -219,6 +224,8 @@ ELEVENLABS_SETTING_SHAPES = {
     "noisyEnvironmentMessage": "str",
     "noisyEnvironmentMessageTranslations": "translations",
     "turnTimeout": TURN_TIMEOUT_RANGE,
+    "ttsModel": TTS_MODELS,
+    "asrModel": ASR_MODELS,
 }
 OPENAI_SETTING_RANGES = {"turnTimeout": TURN_TIMEOUT_RANGE}  # schema.md §12
 
@@ -521,7 +528,7 @@ def check_background_sound(val, where, rep):
     if "volume" in val:
         if not is_num(val["volume"]):
             rep.err("bad-type", "%s.volume" % where, "If set, must be a number in [0, 1] (schema §10).")
-        elif not (0 <= val["volume"] <= 1):
+        elif not (BACKGROUND_SOUND_VOLUME_RANGE[0] <= val["volume"] <= BACKGROUND_SOUND_VOLUME_RANGE[1]):
             rep.err("out-of-range", "%s.volume" % where, "Must be in [0, 1] (schema §10).")
     if "crossfadeLoop" in val and not isinstance(val["crossfadeLoop"], bool):
         rep.err("bad-type", "%s.crossfadeLoop" % where, "Expected true or false (schema §10).")
@@ -893,6 +900,12 @@ def validate(cfg, fields, rep):
             rep.err("missing-required", "elevenLabsSettings.noisyEnvironmentMessage",
                     "Required when noisyEnvironmentDetection is true; the agent speaks it word for word, so "
                     "write it in the agent's language (schema §10).")
+        # ElevenLabs quietly runs turn_v3 when asked for scribe_v3_live next to turn_v2, so the save refuses
+        # the pair rather than store a turn model the agent does not use.
+        if els.get("asrModel") == "scribe_v3_live" and els.get("turnModel") == "turn_v2":
+            rep.err("asr-model-needs-turn-v3", "elevenLabsSettings.asrModel",
+                    'elevenLabsSettings.asrModel "scribe_v3_live" requires turnModel "turn_v3" — set turnModel '
+                    'to "turn_v3", or use scribe_realtime with turn_v2 (schema §10).')
         terms = els.get("interruptionIgnoreTerms")
         if isinstance(terms, list) and terms and not els.get("interruptionIgnoreTermLanguages"):
             rep.warn("interruption-terms-no-languages", "elevenLabsSettings.interruptionIgnoreTermLanguages",
@@ -1035,8 +1048,8 @@ def check_number_range(val, where, bounds, section, rep):
 
 
 def validate_openai_settings(cfg, rep, sent_provider):
-    """schema.md §12 — the shape (types and the turnTimeout range) is checked on every provider, the enum
-    values only on a GPT-Live agent, the only one that reads the block. An absent block keeps the stored
+    """schema.md §12 — the shape (types) is checked on every provider, the enum values and the turnTimeout
+    range only on a GPT-Live agent, the only one that reads the block. An absent block keeps the stored
     one, so nothing is assumed."""
     if "openaiSettings" not in cfg:
         return
@@ -1049,7 +1062,10 @@ def validate_openai_settings(cfg, rep, sent_provider):
         where = "openaiSettings.%s" % key
         allowed = OPENAI_SETTING_ENUMS.get(key)
         if key in OPENAI_SETTING_RANGES:
-            check_number_range(val, where, OPENAI_SETTING_RANGES[key], "§12", rep)
+            if sent_provider == OPENAI_PROVIDER:
+                check_number_range(val, where, OPENAI_SETTING_RANGES[key], "§12", rep)
+            elif not is_num(val):
+                rep.err("bad-type", where, "Expected a number (schema §12).")
         elif allowed is None:
             rep.err("unknown-field", where,
                     "Not a documented openaiSettings field — the /validate endpoint (and this validator) reject "

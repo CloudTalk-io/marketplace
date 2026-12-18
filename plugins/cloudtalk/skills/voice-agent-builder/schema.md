@@ -34,7 +34,7 @@ The legacy v1 wizard fields (`voiceAgentPrompt`, `extractionPrompt`, `transferEn
 `hangupEnabled/hangupPrompt`, `resultsEndpoint`) are **not** part of v2 and must not appear.
 
 > **Server-stamped / response-only (do not author):** `version` is always `2`. `minorVersion` is the
-> agent's **behaviour version**: a new agent gets the latest (currently `3` → **v2.3**), and every save
+> agent's **behaviour version**: a new agent gets the latest (currently `4` → **v2.4**), and every save
 > keeps it — an update accepts only the stored value or the latest, so a GET response round-trips safely
 > into an update. It moves when the optimized settings are applied (§5): `apply_optimized_settings: true` on
 > `cloudtalk_update_voice_agent`, or the dashboard's **Optimized settings** notice where it is enabled. The
@@ -137,8 +137,8 @@ never rely on the runtime fallback.
 7. **Deepgram + `secondaryLanguages`** (or a knowledge base) is saved as sent only when Deepgram serves every language — a code it does not serve (e.g. `hr`) is refused with `422 LANGUAGE_NOT_SUPPORTED` — and even then Deepgram cannot serve it (it has no `secondaryLanguages` mode) — so set `provider: "elevenlabs"` for any multilingual or KB config (§5).
 8. `dialTime`, if non-zero, must be `5`–`120` s. Values above `90` pass validation but fail when the
    call is dispatched — recommend ≤ `90`. Omitted preserves the stored value.
-9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.turnTimeout` ∈ `[1,30]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
-10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12); `.turnTimeout` ∈ `[1,30]` on every provider.
+9. `elevenLabsSettings.turnEagerness` ∈ {`patient`,`normal`,`eager`}, `.turnModel` ∈ {`turn_v2`,`turn_v3`}, `.ttsModel` ∈ {`eleven_flash_v2`,`eleven_flash_v2_5`,`eleven_v3_conversational`,`eleven_v4_turbo`} and speaks every one of the agent's languages (the save's check, §10), `.asrModel` ∈ {`scribe_realtime`,`scribe_v3_live`}, `.asrModel` `scribe_v3_live` needs `.turnModel` `turn_v3`, `.backgroundSound.preset` ∈ {`office`,`office2`,`restaurant`,`city`,`typing`,`elevator`,`elevator2`,`elevator3`,`elevator4`} (required when `backgroundSound` is present), `.backgroundSound.volume` ∈ `[0,1]`, `.speed` ∈ `[0.7,1.2]`, `.turnTimeout` ∈ `[1,30]`, `.noisyEnvironmentMessage` is non-blank when `.noisyEnvironmentDetection` is true, and each `.noisyEnvironmentMessageTranslations` key is one of `secondaryLanguages` (matched exactly) with a non-blank message; `.interruptionIgnoreTerms` / `.interruptionIgnoreTermLanguages` are lists of non-empty strings.
+10. On `openai-gpt-live-1`: `openaiSettings.voice` ∈ the 31 GPT-Live voices and `.reasoningEffort` ∈ {`none`,`minimal`,`low`,`medium`,`high`,`xhigh`} and accepted by the agent's `llm`: `minimal` by no GPT-Live model, `none` by every one except `openai - gpt-6-astra` (§12); `.turnTimeout` ∈ `[1,30]`. On another provider the block is kept as sent and only its types are checked.
 11. Skill / scenario rules — §6 / §7.
 
 > The only *structural* validation on the outbound number is rules 1–2 — nothing here checks that the
@@ -373,7 +373,7 @@ Every single-agent read and write result carries `optimizedSettings`:
 It lists what the decision tree, at the newest `minorVersion`, would pick for the agent's **current**
 setup. `path` is a request field (`provider`, `llm`, `elevenLabsSettings.vad`,
 `elevenLabsSettings.turnModel`, `elevenLabsSettings.speculativeTurn`, `elevenLabsSettings.turnEagerness`,
-`minorVersion`); `effects` are display-only consequences of the version move (e.g. backup models added).
+`elevenLabsSettings.ttsModel`, `elevenLabsSettings.asrModel`, `minorVersion`); `effects` are display-only consequences of the version move (e.g. backup models added).
 Applying it = setting each `path` to its `to` and saving. Connected, `cloudtalk_update_voice_agent` with
 `apply_optimized_settings: true` applies the whole list in one save, `minorVersion` included — its own save
 when the call also changes `language`, `secondaryLanguages`, `knowledgeBaseIds`, `skills.custom`,
@@ -796,11 +796,11 @@ Optional object exposing ElevenLabs `conversation_config` knobs. Meaningful only
 `provider` is `elevenlabs` (ignored on Deepgram). Every knob is **omit-to-let-provider-default**: leave a
 field unset to accept ElevenLabs' own default (except `speed`, `turnTimeout` and the
 `mergeWithDefaultIgnoreTerms` / `noisyEnvironmentDetection` switches, which are always sent: an unset
-`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off), and set one **only to solve a
-specific problem** —
+`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off; and `ttsModel` / `asrModel`, which
+the platform picks when unset), and set one **only to solve a specific problem** —
 turn-taking that cuts callers off or lags, background noise/voices, mis-heard brand names, backchannel
 that interrupts, ambience, a speaking pace that suits the callers, a silence wait that suits the callers,
-or a noisy line. **When to reach
+a noisy line, or a speech model the user asks for. **When to reach
 for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when).
 
 ```jsonc
@@ -824,11 +824,13 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
   "noisyEnvironmentMessage": "...",               // REQUIRED when detection is on; spoken word for word, in the agent's language
   "noisyEnvironmentMessageTranslations": {        // one per secondary language, keyed by its code
     "es": "..."
-  }
+  },
+  "ttsModel": "eleven_v4_turbo",                  // the model the agent speaks with (unset = the platform's pick)
+  "asrModel": "scribe_v3_live"                    // the model that transcribes the caller; scribe_v3_live needs turn_v3
 }
 ```
 
-- The API enforces the `turnEagerness` / `turnModel` enums, `backgroundSound.preset`
+- The API enforces the `turnEagerness` / `turnModel` / `ttsModel` / `asrModel` enums, `backgroundSound.preset`
   (required-when-present, the 9-value enum), `backgroundSound.volume` (range `[0,1]`), `speed` (range
   `[0.7,1.2]`), `turnTimeout` (range `[1,30]`), `noisyEnvironmentMessage` (required when `noisyEnvironmentDetection` is true) and the
   `noisyEnvironmentMessageTranslations` keys (secondary languages only); the remaining
@@ -863,8 +865,21 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
   not spoken. Noisy-environment detection is an
   ElevenLabs Enterprise feature; the platform's voice workspace has it, so it works on every ElevenLabs
   agent.
-- **`turn_v3` is safe** through this API: the ASR provider is pinned server-side to the one `turn_v3`
-  needs (`scribe_realtime`) on every ElevenLabs payload — it is never yours to set.
+- **`ttsModel`** — the ElevenLabs model the agent speaks with: `eleven_flash_v2`, `eleven_flash_v2_5`,
+  `eleven_v3_conversational` or `eleven_v4_turbo` (`bad-enum` otherwise). A read shows the model the agent
+  runs on, even when none was ever set. Unset, the platform picks one for the agent's languages on every
+  save, so a language or voice edit never fails on it: `eleven_v4_turbo` for a new agent, and
+  `eleven_v3_conversational` for a language v4 Turbo does not speak. Older agents keep their earlier pick
+  until the optimized settings are applied (§5). On an agent that never set one, the value a read shows
+  and an edit sends back unchanged still counts as unset. The model must speak every one of the agent's languages, or the save refuses it with a `422` at
+  `elevenLabsSettings.ttsModel` naming the language and the models that do: `eleven_flash_v2` speaks
+  English only, and an English agent cannot use `eleven_flash_v2_5`. The validator does not check
+  languages; leave that to the save.
+- **`asrModel`** — the ElevenLabs model that transcribes the caller: `scribe_realtime` or `scribe_v3_live`
+  (`bad-enum` otherwise). A read shows the model the agent runs on: `scribe_v3_live` for a new agent,
+  `scribe_realtime` for older ones and wherever `turnModel` is `turn_v2`. **`scribe_v3_live` needs
+  `turnModel` `turn_v3`**: next to `turn_v2` the validator flags it (`asr-model-needs-turn-v3`) and the save
+  refuses it with a 422 at `elevenLabsSettings.asrModel`. `scribe_realtime` works with either turn model.
 - **Preserve-on-omit on PUT at the object level:** omit the whole object → stored settings kept; send
   it → it **replaces** the stored one (clear a sub-field by omitting it from the sent object).
 
@@ -907,8 +922,8 @@ response-guideline prose in `goalPrompt`.
 
 Read only when the provider the save keeps is `openai-gpt-live-1` (the one sent, else the stored one). On
 another provider it is kept as sent and not read. The validator checks the `voice` / `reasoningEffort` enums
-only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns to pin it); shape, the
-`turnTimeout` range and unknown-key checks run on every provider.
+and the `turnTimeout` range only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it warns
+to pin it), as the save does; shape and unknown-key checks run on every provider.
 
 ```jsonc
 "openaiSettings": {
@@ -936,7 +951,8 @@ only when `provider: "openai-gpt-live-1"` is sent (with `provider` omitted it wa
 
 - **`turnTimeout`** — the seconds of caller silence the agent waits before it checks in on the caller (asks
   whether they are still there), a number from `1` to `30` inclusive, decimals allowed (`out-of-range` at
-  `openaiSettings.turnTimeout` outside it, `bad-type` when not a number); an unset `turnTimeout` waits `7`.
+  `openaiSettings.turnTimeout` outside it on a GPT-Live agent, `bad-type` when not a number on any
+  provider); an unset `turnTimeout` waits `7`.
 - No other keys: an unknown one is rejected, as in `elevenLabsSettings`.
 - The top-level `voice` is ignored on GPT-Live, but a connected create still requires a library voice: send
   any one, and the spoken voice here (§4.4).

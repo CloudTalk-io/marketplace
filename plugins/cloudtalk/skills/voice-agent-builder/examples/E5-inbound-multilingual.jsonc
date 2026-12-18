@@ -2,9 +2,9 @@
 // Provider: ElevenLabs (set via `provider` — multilingual must be ElevenLabs; Deepgram cannot serve it).
 // LLM: Haiku 4.5 (complex: secondary languages).
 // Demonstrates: secondaryLanguages (multilingual), elevenLabsSettings (turn-taking tuned for data
-// collection), asrKeywords, and `turnModel: "turn_v3"` — the newer turn-detection model, safe to select
-// here because this API pins the ASR provider turn_v3 needs (schema §10). E8 carries the rest of the
-// elevenLabsSettings surface; between the two files every sub-field is shown.
+// collection), asrKeywords, and `turnModel: "turn_v3"` — the newer turn-detection model, which works with
+// either transcription model and is the one scribe_v3_live needs (schema §10). E8 carries more of the
+// elevenLabsSettings surface; ttsModel and asrModel stay unset so the platform picks them.
 // Its three hangup scenarios carry an EMPTY `reply` by design: the closings live in the goalPrompt so the
 // agent adapts the goodbye to the conversation, and each scenario only ends the call once the goodbye has
 // been said (behavioral §4.3). A multilingual agent may also write a literal English `reply` — the compiled
@@ -33,7 +33,7 @@
   "elevenLabsSettings": {
     "speculativeTurn": true,       // cut perceived latency; small risk on interruption-heavy calls
     "turnEagerness": "patient",    // data collection: give callers time to finish names/dates
-    "turnModel": "turn_v3",        // safe through this API — ASR is pinned to Scribe Realtime
+    "turnModel": "turn_v3",        // works with either asrModel; scribe_v3_live needs it
     "vad": true,                   // filter background voices (callers often call from home)
     "asrKeywords": ["Lumen Bistro", "Garden Room"]
   },

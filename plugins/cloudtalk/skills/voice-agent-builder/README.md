@@ -99,8 +99,8 @@ CI runs [`scripts/check_docs_sync.py`](./scripts/check_docs_sync.py), which fail
 `fields.json`, `schema.md` and the validator's mirrored enums drift apart. It checks exactly this: the
 §2 field set + `authoring` tiers, the §4.2 per-provider LLM matrix, the §4.3 Deepgram language list plus
 the plain-two-letter-code rule the provider decision tree keys off, the §4.4 premade voice IDs, the §11 `tone`
-and `verbosity` enums, the §7.1 scenario actions, the `elevenLabsSettings` sub-field set, the §12
-`openaiSettings` enums, the transfer
-destination enums (§6.1 rules, §6.5 `transferConfig`) and the §6.3 allowed-values limits. Everything
+and `verbosity` enums, the §7.1 scenario actions, the `elevenLabsSettings` sub-field set and its enums and
+ranges (`fields.json` and §3 rule 9, `ttsModel` and `asrModel` included), the §12 `openaiSettings` enums and
+`turnTimeout` range, the §12 per-model `reasoningEffort` table, the transfer destination enums (§6.1 rules, §6.5 `transferConfig`) and the §6.3 allowed-values limits. Everything
 else — other thresholds, other skill shapes, the legacy-alias map — is on the author: steps 1–3 above are
 machine-checked, steps 4–7 are not.

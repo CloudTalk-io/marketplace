@@ -11,13 +11,14 @@
 **The platform mediates everything.** The config is consumed by **the platform**, which builds the
 speech-provider payloads for you. ElevenLabs/Deepgram guidance here applies **only through the fields
 the v2 schema exposes**; the knobs the platform pins or manages on your behalf (ElevenLabs `style`,
-TTS model, RAG `usage_mode`/chunk counts, ASR provider) are **not**
+RAG `usage_mode`/chunk counts) are **not**
 user-actionable — they are not settings you own, and changing anything in the speech provider's own
 console has no effect on your agent, so never point anyone there. Where the schema leaves an
 `elevenLabsSettings` field unset the provider's own default applies, **and those defaults drift** — so
 set a field explicitly when its value matters. The exceptions are `speed`, `turnTimeout` and the
 `mergeWithDefaultIgnoreTerms` / `noisyEnvironmentDetection` switches, which are always sent: an unset
-`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off.
+`speed` as `1.0`, an unset `turnTimeout` as `7`, an unset switch as off; and `ttsModel` / `asrModel`, which
+the platform picks when unset.
 
 ---
 
@@ -430,7 +431,9 @@ where an omitted knob simply lets the provider's own default apply.
 | `elevenLabsSettings.turnEagerness` | `normal` default. `patient` for **data-collection/forms** (numbers/emails/spelling) so the agent doesn't cut callers off; `eager` for **snappy Q&A** / short-turn support. |
 | `elevenLabsSettings.speculativeTurn` | Cuts perceived latency by drafting the reply before the caller has finished (the draft is dropped when they keep talking); carries a **small risk on interruption-heavy calls**. Leave unset to accept the provider default. |
 | `elevenLabsSettings.asrKeywords` | Niche brand/product/person names the STT mishears. Short terms (~50 keyterms ≤20 chars). Pair with the canonical-name list in the prompt (§7c). |
-| `elevenLabsSettings.turnModel` | `turn_v3` is safe through the platform (the ASR model is pinned for you); it is also the provider's own default. |
+| `elevenLabsSettings.turnModel` | `turn_v3` is the provider's own default and the one `asrModel: "scribe_v3_live"` needs; with `turn_v2`, keep `asrModel` unset or `scribe_realtime`. |
+| `elevenLabsSettings.ttsModel` | Leave it unset: the platform picks the model for the agent's languages on every save (`eleven_v4_turbo`, or `eleven_v3_conversational` for a language v4 Turbo lacks), so a language edit never breaks it. Set it only when the user asks for a specific model; `eleven_flash_v2` speaks English only, and an English agent cannot use `eleven_flash_v2_5`. The save refuses a model that cannot speak one of the agent's languages; when it does, keep the agent's languages and unset the model. |
+| `elevenLabsSettings.asrModel` | Leave it unset unless the user asks: new agents already transcribe with `scribe_v3_live`. On an older agent, `scribe_v3_live` matches what new agents use (the optimized settings offer it); set it together with `turnModel: "turn_v3"`, since the save refuses it next to `turn_v2`. `scribe_realtime` is the earlier model. |
 | `elevenLabsSettings.vad` | `vad.background_voice_detection` — filters background **voices** (TV, bystanders). Enable for consumer/home calls; leave unset for quiet office. |
 | `elevenLabsSettings.interruptionIgnoreTerms` | Short caller acknowledgements/backchannel (in the caller's language) that shouldn't cut the agent off mid-sentence. Use when the agent gives longer explanations and callers tend to interject brief affirmations. |
 | `elevenLabsSettings.interruptionIgnoreTermLanguages` | The languages the ignore-terms are matched in — set alongside `interruptionIgnoreTerms`, especially on multilingual agents. |
@@ -528,6 +531,7 @@ Run a generated config against this before presenting it:
 | 28 | `tone`/`verbosity` emitted **only when the use case wants a non-default**, every label from the closed set — otherwise the keys are absent and the platform default applies (§2.1) |
 | 29 | `dialTime` (outbound only) is `0` or **≤ 90 s** — 91–120 passes validation but the call is refused when it's dispatched (§9) |
 | 30 | **Connected:** the update was built on a **fresh `cloudtalk_get_voice_agent` read in this turn**, not assembled from the conversation, and sends only the changed fields, each changed collection or `elevenLabsSettings` in full (`generator-contract.md` *Connected mode*) |
+| 31 | `elevenLabsSettings.ttsModel` / `asrModel` unset unless the user asked for a model; `asrModel: "scribe_v3_live"` only with `turnModel: "turn_v3"` (§7a-bis) |
 
 ---
 
@@ -612,6 +616,8 @@ a one-key object silently drops every other setting the agent had. Values: §7a-
 | The transcription mangles brand, product, or person names | `asrKeywords` (mirror the canonical-name list in the prompt, §7c) |
 | Callers interject short acknowledgements that cut the agent off mid-sentence | `interruptionIgnoreTerms` **with** `interruptionIgnoreTermLanguages`; `mergeWithDefaultIgnoreTerms` adds the common ones for those languages |
 | The user wants the agent to speak slower or faster | `speed` |
+| The user asks for a specific voice model, or an older agent should speak like new ones | `ttsModel` (or unset it to let the platform pick) |
+| An older agent should transcribe callers like new agents do | `asrModel: "scribe_v3_live"` **with** `turnModel: "turn_v3"` |
 | The agent re-engages callers too soon while they look something up, or leaves silences hanging too long | `turnTimeout` |
 | Callers often ring from noisy places and should be asked to move somewhere quieter | `noisyEnvironmentDetection` **with** `noisyEnvironmentMessage` (and a translation per secondary language) |
 | A subtle ambience adds realism | `backgroundSound`: `preset` (required whenever the object is present) + `volume` `0`–`1` kept low + `crossfadeLoop` |

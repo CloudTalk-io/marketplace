@@ -146,6 +146,20 @@ def expect_clean(name, mutate):
         failures.append("%s: expected clean, got errors %s / warnings %s" % (name, errs, warns))
 
 
+def issues_at(cfg):
+    rep = V.Report()
+    V.validate(cfg, FIELDS, rep)
+    return [(i.level, i.code, i.where) for i in rep.issues]
+
+
+def expect_at(name, mutate, level, code, where):
+    cfg = copy.deepcopy(BASE)
+    mutate(cfg)
+    found = issues_at(cfg)
+    if (level, code, where) not in found:
+        failures.append("%s: expected %s %r at %r, got %s" % (name, level, code, where, found))
+
+
 def set_kbs(val):
     return lambda c: c.__setitem__("knowledgeBaseIds", val)
 
@@ -568,8 +582,9 @@ expect_warn("interruption terms without languages",
 expect_clean("interruption terms with languages",
              els(interruptionIgnoreTerms=["one moment"], interruptionIgnoreTermLanguages=["en"]))
 
-# 16e) Speaking speed, the default ignore-terms merge and noisy-environment detection, with the rules the
-# save enforces: speed 0.7-1.2, a message whenever detection is on, translations only for secondary languages.
+# 16e) Speaking speed, the silence wait, the default ignore-terms merge and noisy-environment detection, with
+# the rules the save enforces: speed 0.7-1.2, turnTimeout 1-30, a message whenever detection is on,
+# translations only for secondary languages.
 def multilingual_els(**settings):
     return lambda c: c.update({"secondaryLanguages": ["es", "de"], "elevenLabsSettings": settings})
 
@@ -584,7 +599,8 @@ expect_clean("turnTimeout at the upper bound", els(turnTimeout=30))
 expect_clean("turnTimeout with a fraction", els(turnTimeout=7.5))
 expect_error("turnTimeout below 1", els(turnTimeout=0.5), "out-of-range")
 expect_error("turnTimeout just below 1", els(turnTimeout=0.99), "out-of-range")
-expect_error("turnTimeout above 30", els(turnTimeout=31), "out-of-range")
+expect_at("turnTimeout above 30", els(turnTimeout=31),
+          "ERROR", "out-of-range", "elevenLabsSettings.turnTimeout")
 expect_error("turnTimeout just above 30", els(turnTimeout=30.01), "out-of-range")
 expect_error("turnTimeout as a string", els(turnTimeout="7"), "bad-type")
 expect_error("turnTimeout as a flag", els(turnTimeout=True), "bad-type")
@@ -626,6 +642,27 @@ expect_error("a translation when secondaryLanguages is not a list",
              lambda c: c.update({"secondaryLanguages": "es",
                                  "elevenLabsSettings": {"noisyEnvironmentMessageTranslations": {"es": "Hola."}}}),
              "translation-not-secondary-language")
+
+# 16f) The ElevenLabs speech models: ttsModel and asrModel are closed lists the save enforces. Whether a TTS
+# model speaks the agent's languages is the save's check (a 422 naming the language), not this validator's.
+# scribe_v3_live works only with turn_v3: the save refuses it next to turn_v2.
+for _tts in ("eleven_flash_v2", "eleven_flash_v2_5", "eleven_v3_conversational", "eleven_v4_turbo"):
+    expect_clean("ttsModel %s" % _tts, els(ttsModel=_tts))
+expect_at("an unknown ttsModel", els(ttsModel="eleven_multilingual_v2"),
+          "ERROR", "bad-enum", "elevenLabsSettings.ttsModel")
+expect_at("ttsModel as a list", els(ttsModel=["eleven_v4_turbo"]),
+          "ERROR", "bad-type", "elevenLabsSettings.ttsModel")
+for _asr in ("scribe_realtime", "scribe_v3_live"):
+    expect_clean("asrModel %s" % _asr, els(asrModel=_asr))
+expect_at("an unknown asrModel", els(asrModel="scribe_v2_turbo"),
+          "ERROR", "bad-enum", "elevenLabsSettings.asrModel")
+expect_at("asrModel as a number", els(asrModel=3), "ERROR", "bad-type", "elevenLabsSettings.asrModel")
+expect_at("scribe_v3_live with turn_v2", els(asrModel="scribe_v3_live", turnModel="turn_v2"),
+          "ERROR", "asr-model-needs-turn-v3", "elevenLabsSettings.asrModel")
+expect_clean("scribe_v3_live with turn_v3", els(asrModel="scribe_v3_live", turnModel="turn_v3"))
+expect_clean("scribe_realtime with turn_v2", els(asrModel="scribe_realtime", turnModel="turn_v2"))
+expect_clean("both models together",
+             els(ttsModel="eleven_v4_turbo", asrModel="scribe_v3_live", turnModel="turn_v3", speed=1.0, turnTimeout=7))
 
 # 16b) Same crash class on the transfer side: an unhashable destination must report, not TypeError.
 expect_error("destination as a list", transfer_rule(destination=["agent"]), "bad-type")
@@ -1780,20 +1817,6 @@ def openai_settings(**settings):
     return lambda c: (on_openai(c), c.__setitem__("openaiSettings", settings))
 
 
-def issues_at(cfg):
-    rep = V.Report()
-    V.validate(cfg, FIELDS, rep)
-    return [(i.level, i.code, i.where) for i in rep.issues]
-
-
-def expect_at(name, mutate, level, code, where):
-    cfg = copy.deepcopy(BASE)
-    mutate(cfg)
-    found = issues_at(cfg)
-    if (level, code, where) not in found:
-        failures.append("%s: expected %s %r at %r, got %s" % (name, level, code, where, found))
-
-
 expect_clean("a GPT-Live agent without a library voice", on_openai)
 expect_clean("an absent openaiSettings is unknown, not wrong", lambda c: (on_openai(c), c.pop("openaiSettings")))
 expect_clean("an empty openaiSettings", openai_settings())
@@ -1887,8 +1910,6 @@ expect_at("a GPT-Live voice as the Deepgram voice",
           "ERROR", "voice-not-in-library", "voice")
 expect_at("an out-of-range reasoning effort", openai_settings(voice="cedar", reasoningEffort="maximum"),
           "ERROR", "bad-enum", "openaiSettings.reasoningEffort")
-expect_at("turnTimeout out of range", els(turnTimeout=31),
-          "ERROR", "out-of-range", "elevenLabsSettings.turnTimeout")
 expect_at("an undocumented openaiSettings field", openai_settings(voice="cedar", speed=1.2),
           "ERROR", "unknown-field", "openaiSettings.speed")
 expect_at("openaiSettings as a string", lambda c: (on_openai(c), c.__setitem__("openaiSettings", "cedar")),
@@ -1904,9 +1925,13 @@ expect_at("GPT-Live turnTimeout as a string", openai_settings(turnTimeout="7"),
           "ERROR", "bad-type", "openaiSettings.turnTimeout")
 expect_at("GPT-Live turnTimeout as a flag", openai_settings(turnTimeout=True),
           "ERROR", "bad-type", "openaiSettings.turnTimeout")
-expect_at("an out-of-range openaiSettings.turnTimeout on ElevenLabs is still a wrong shape",
-          lambda c: c.__setitem__("openaiSettings", {"turnTimeout": 31}),
-          "ERROR", "out-of-range", "openaiSettings.turnTimeout")
+expect_no_code("an out-of-range openaiSettings.turnTimeout on ElevenLabs is kept as sent",
+               lambda c: c.__setitem__("openaiSettings", {"turnTimeout": 31}), "out-of-range")
+expect_no_code("an out-of-range openaiSettings.turnTimeout with no provider sent",
+               lambda c: (c.pop("provider"), c.__setitem__("openaiSettings", {"turnTimeout": 31})), "out-of-range")
+expect_at("an openaiSettings.turnTimeout that is not a number on ElevenLabs is still a wrong shape",
+          lambda c: c.__setitem__("openaiSettings", {"turnTimeout": "7"}),
+          "ERROR", "bad-type", "openaiSettings.turnTimeout")
 _cfg = copy.deepcopy(BASE)
 _cfg["openaiSettings"] = {"voice": "cgSgspJ2msm6clMCkdW9", "reasoningEffort": "maximum"}
 if error_codes(_cfg) or "openai-settings-ignored" not in warn_codes(_cfg):

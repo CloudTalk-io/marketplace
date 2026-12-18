@@ -11,7 +11,8 @@ Checks:
      `skills` is the one allowed schema-only row: it is the container key for the skills section and
      has no `topLevel` entry (the validator patches it in via EXTRA_TOPLEVEL_KEYS).
   2. fields.json's `tone` enum == validate_config.TONE_PRESETS, and the `elevenLabsSettings`
-     subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS, and the
+     subFields paths == ELEVENLABS_SETTING_SHAPES keys / BACKGROUND_SOUND_FIELDS, its `enum` and `range`
+     values == the validator's closed lists and number ranges == §3 rule 9's `∈` lists, and the
      `openaiSettings` subFields enums == OPENAI_SETTING_ENUMS == §12's `voice` and `reasoningEffort` lists,
      and its ranged subFields == OPENAI_SETTING_RANGES.
   3. The enums schema.md spells out in prose or tables == the ones the validator mirrors in code:
@@ -210,7 +211,56 @@ def check_enums(fields, schema_text):
         problems.append("backgroundSound subFields: fields.json has %s, "
                         "validate_config.BACKGROUND_SOUND_FIELDS has %s"
                         % (sorted(declared_bg), sorted(V.BACKGROUND_SOUND_FIELDS)))
+    declared_shapes = {}
+    for sub in els.get("subFields") or []:
+        if "enum" in sub:
+            declared_shapes[sub.get("path")] = set(sub["enum"])
+        elif "range" in sub:
+            declared_shapes[sub.get("path")] = tuple(sub["range"])
+    problems += compare_shapes(declared_shapes, "fields.json")
+    problems += compare_shapes(parse_rule_9_shapes(schema_text), "schema.md §3 rule 9")
     return problems
+
+
+def elevenlabs_code_shapes():
+    """Every elevenLabsSettings sub-field the validator holds to a closed list or a number range."""
+    shapes = {k: v for k, v in V.ELEVENLABS_SETTING_SHAPES.items() if isinstance(v, (set, frozenset, tuple))}
+    shapes["backgroundSound.preset"] = V.BACKGROUND_SOUND_PRESETS
+    shapes["backgroundSound.volume"] = V.BACKGROUND_SOUND_VOLUME_RANGE
+    return shapes
+
+
+def compare_shapes(documented, where):
+    problems = []
+    code = elevenlabs_code_shapes()
+    for path in sorted(set(code) | set(documented)):
+        doc_shape, code_shape = documented.get(path), code.get(path)
+        if isinstance(code_shape, frozenset):
+            code_shape = set(code_shape)
+        if doc_shape != code_shape:
+            problems.append("elevenLabsSettings.%s: %s has %s, validate_config has %s"
+                            % (path, where, fmt_shape(doc_shape), fmt_shape(code_shape)))
+    return problems
+
+
+def fmt_shape(shape):
+    if shape is None:
+        return "no enum or range"
+    return sorted(shape) if isinstance(shape, set) else list(shape)
+
+
+RULE_9_ENUM_RE = re.compile(r"`(?:elevenLabsSettings)?\.([\w.]+)` ∈ \{([^}]*)\}")
+RULE_9_RANGE_RE = re.compile(r"`(?:elevenLabsSettings)?\.([\w.]+)` ∈ `\[([\d.]+),\s*([\d.]+)\]`")
+
+
+def parse_rule_9_shapes(schema_text):
+    """§3 rule 9 spells each elevenLabsSettings enum as `.key` ∈ {`a`,`b`} and each range as `.key` ∈ `[lo,hi]`."""
+    rule = next((l for l in section_lines(schema_text, re.compile(r"^##\s+3\."))
+                 if l.startswith("9. `elevenLabsSettings.")), "")
+    shapes = {m.group(1): set(re.findall(r"`([^`]+)`", m.group(2))) for m in RULE_9_ENUM_RE.finditer(rule)}
+    for m in RULE_9_RANGE_RE.finditer(rule):
+        shapes[m.group(1)] = tuple(float(v) if "." in v else int(v) for v in m.group(2, 3))
+    return shapes
 
 
 def check_effort_table(schema_text):
@@ -456,7 +506,7 @@ def main():
         return 1
     print("OK — schema.md, fields.json and validate_config.py agree (field set + tiers, LLM matrix, "
           "languages, voices, tone/verbosity, scenario actions, elevenLabsSettings sub-fields, openaiSettings "
-          "enums, ranges and per-model efforts, transfer "
+          "enums, ranges and per-model efforts, elevenLabsSettings enums and ranges, transfer "
           "destinations, allowed-values limits).")
     return 0
 

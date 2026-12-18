@@ -5,6 +5,24 @@ dated entry below, made whenever the config schema or the generation guidance ma
 Claude Code installs a release when the manifest version changes; the Claude app picks it up from the
 marketplace (Check for updates, or Sync automatically).
 
+## 0.3.8 — 2026-12-18
+
+- **`voice-agent-builder` sets the ElevenLabs speech models.** `elevenLabsSettings.ttsModel` is the model the
+  agent speaks with: `eleven_flash_v2` (English only), `eleven_flash_v2_5`, `eleven_v3_conversational` or
+  `eleven_v4_turbo`. `elevenLabsSettings.asrModel` is the model that transcribes the caller:
+  `scribe_realtime` or `scribe_v3_live`. A read shows the models the agent runs on. New agents speak with
+  `eleven_v4_turbo` (`eleven_v3_conversational` for a language it lacks) and transcribe with
+  `scribe_v3_live`; existing agents keep their models until the optimized settings are applied. The guidance
+  leaves both unset unless the user asks for a model, since an unset `ttsModel` follows the agent's languages
+  on every save.
+- **The validator refuses what the save refuses** for the new models: a value outside each list, and
+  `scribe_v3_live` next to `turnModel` `turn_v2` (it needs `turn_v3`). Whether a TTS model speaks the agent's
+  languages is the save's check: it refuses a model that cannot, naming the language and the models that can.
+- **`openaiSettings.turnTimeout` outside `1` to `30` is refused only on a GPT-Live agent**, as the save does.
+  On another provider the block is kept as sent, and only a value that is not a number is refused.
+- **The docs-sync check compares the `elevenLabsSettings` enums and ranges**, not just the sub-field names,
+  across `fields.json`, the schema reference and the validator.
+
 ## 0.3.7 — 2026-12-17
 
 - **`voice-agent-builder` sets how long the agent waits through a silence.** `elevenLabsSettings.turnTimeout`
@@ -40,6 +58,10 @@ marketplace (Check for updates, or Sync automatically).
   companies whose data stays in the EU.
 - **Retired Gemini names now map to current models:** `google - gemini-1.5-pro` saves as Gemini 3.5 Flash
   and `google - gemini-2.0-flash-lite` as Gemini 3.5 Flash Lite, as the platform does.
+- **Gemini 2.5 on ElevenLabs runs as Gemini 3.5.** ElevenLabs retired them, so an ElevenLabs agent set to
+  `google - gemini-2.5-flash` runs Gemini 3.5 Flash and one set to `google - gemini-2.5-flash-lite` runs
+  Gemini 3.5 Flash Lite. The agent keeps the id it was saved with, and a Deepgram agent still runs
+  `google - gemini-2.5-flash`.
 
 ## 0.3.6 — 2026-12-10
 
