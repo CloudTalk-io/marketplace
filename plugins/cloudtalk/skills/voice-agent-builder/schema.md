@@ -807,7 +807,7 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
 "elevenLabsSettings": {
   "speculativeTurn": true,            // start composing the reply before the caller finishes — cuts perceived latency
   "turnEagerness": "normal",          // how readily the agent takes its turn: "patient" | "normal" | "eager"
-  "turnModel": "turn_v2",             // turn-detection model version: "turn_v2" | "turn_v3"
+  "turnModel": "turn_v3",             // turn-detection model version: "turn_v2" | "turn_v3"
   "vad": true,                        // ignore background voices (TV, bystanders) so they don't trigger a turn
   "asrKeywords": ["CloudTalk", "VoIP"], // boost speech recognition of these niche words/phrases
   "interruptionIgnoreTerms": ["...", "..."],      // caller acknowledgements that must NOT count as an interruption (in the caller's language)
@@ -872,8 +872,8 @@ for each, and what values to pick:** behavioral §7a-bis (values) and §9 (when)
   `eleven_v3_conversational` for a language v4 Turbo does not speak. Older agents keep their earlier pick
   until the optimized settings are applied (§5). On an agent that never set one, the value a read shows
   and an edit sends back unchanged still counts as unset. The model must speak every one of the agent's languages, or the save refuses it with a `422` at
-  `elevenLabsSettings.ttsModel` naming the language and the models that do: `eleven_flash_v2` speaks
-  English only, and an English agent cannot use `eleven_flash_v2_5`. The validator does not check
+  `elevenLabsSettings.ttsModel` naming the language and the models that do: `eleven_flash_v2` only on
+  an English agent and `eleven_flash_v2_5` only on any other, their other languages any flash language. The validator does not check
   languages; leave that to the save.
 - **`asrModel`** — the ElevenLabs model that transcribes the caller: `scribe_realtime` or `scribe_v3_live`
   (`bad-enum` otherwise). A read shows the model the agent runs on: `scribe_v3_live` for a new agent,

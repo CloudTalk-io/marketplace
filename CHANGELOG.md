@@ -8,7 +8,7 @@ marketplace (Check for updates, or Sync automatically).
 ## 0.3.8 — 2026-12-18
 
 - **`voice-agent-builder` sets the ElevenLabs speech models.** `elevenLabsSettings.ttsModel` is the model the
-  agent speaks with: `eleven_flash_v2` (English only), `eleven_flash_v2_5`, `eleven_v3_conversational` or
+  agent speaks with: `eleven_flash_v2` (English agents only), `eleven_flash_v2_5`, `eleven_v3_conversational` or
   `eleven_v4_turbo`. `elevenLabsSettings.asrModel` is the model that transcribes the caller:
   `scribe_realtime` or `scribe_v3_live`. A read shows the models the agent runs on. New agents speak with
   `eleven_v4_turbo` (`eleven_v3_conversational` for a language it lacks) and transcribe with
